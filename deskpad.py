@@ -204,8 +204,10 @@ YTM_READ = r"""(() => {
 YTM_ACTION = r"""(() => {
   const act = '%s';
   // Collect every element, including inside shadow roots (YouTube Music changes its markup often).
+  // Only look inside the player bar: the home page has carousel arrows with the same names.
+  const bar = document.querySelector('ytmusic-player-bar') || document;
   const all = [];
-  (function walk(root) { for (const el of root.querySelectorAll('*')) { all.push(el); if (el.shadowRoot) walk(el.shadowRoot); } })(document);
+  (function walk(root) { for (const el of root.querySelectorAll('*')) { all.push(el); if (el.shadowRoot) walk(el.shadowRoot); } })(bar);
   const has = (el, name) => el.id === name || (el.classList && el.classList.contains(name));
   const label = el => ((el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('title'))) || '').toLowerCase();
   const pick = (names, labels) => all.find(el => names.some(n => has(el, n))) ||
@@ -219,7 +221,10 @@ YTM_ACTION = r"""(() => {
   }
   const next = act === 'next';
   const b = pick(next ? ['next-button'] : ['previous-button'], next ? ['next'] : ['previous']);
-  if (b) { b.click(); return 'ok:button'; }
+  if (b) {
+    b.click();
+    return 'ok:button ' + b.tagName.toLowerCase() + (b.id ? '#' + b.id : '') + ' "' + label(b) + '"' + (bar === document ? ' (no player bar!)' : '');
+  }
   // YouTube Music keyboard shortcuts: J = next, K = previous.
   const key = next ? 'j' : 'k';
   document.dispatchEvent(new KeyboardEvent('keydown', {key: key, code: 'Key' + key.toUpperCase(),
