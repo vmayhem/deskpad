@@ -247,9 +247,7 @@ YTM_ENSURE_PLAYING = r"""(() => {
     if (b) b.click(); else v.play();
     return 'tried';
   }
-  const pb = document.querySelector('ytmusic-play-button-renderer');
-  if (pb) { pb.click(); return 'tried'; }
-  return 'wait';
+  return location.href.indexOf('list=') >= 0 ? 'wait' : 'empty';
 })()"""
 
 
@@ -257,10 +255,16 @@ def _ensure_playing(tries=12):
     import threading
 
     def loop():
+        empty = 0
         for _ in range(tries):
             time.sleep(1.5)
-            if chrome_js(YTM_ENSURE_PLAYING) == "playing":
+            r = chrome_js(YTM_ENSURE_PLAYING)
+            if r == "playing":
                 return
+            if r == "empty":
+                empty += 1
+                if empty == 2:  # app opened on its home page: load the start playlist
+                    chrome_js("location.href = %s; 'ok'" % json.dumps(MUSIC_START_URL))
     threading.Thread(target=loop, daemon=True).start()
 
 
