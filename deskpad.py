@@ -559,11 +559,13 @@ def send_love():
     q = json.dumps(LOVE_MESSAGE)
     match = "/t/" + thread_id
     state = "wait"
-    for _ in range(20):  # up to ~10 s for the page to load
+    t0 = time.time()
+    while time.time() - t0 < 30:  # encrypted chats can take a while to open
         state = chrome_js(MSG_TYPE % (q, q, q), match)
         if state in ("typed", "draft"):
             break
-        time.sleep(0.5)
+        time.sleep(0.7)
+    print(f"  love: page ready after {time.time() - t0:.1f} s ({state[:60]})")
     try:
         if state == "draft":
             print("  ! love: there is an unsent draft in that chat; not touching it")
