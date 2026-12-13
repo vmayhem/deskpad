@@ -123,6 +123,7 @@ def toggle_dark_mode():
 BUTTONS = [
     ("love",       "Jurgita",      "heart", "Personal", lambda: send_love()),
     ("fact",       "Fun fact",     "bulb",  "Personal", lambda: send_fact()),
+    ("soundboard", "Soundboard",   "music", "Fun",      lambda: None),  # opens on the phone, plays there
     ("shot",       "Capture",      "shot", "System", screenshot),
 ]
 
@@ -868,6 +869,16 @@ button.hold.holding::after{width:100%;transition:width .8s linear}
 button.hold.holding{background:rgba(255,122,162,.14)}
 button.love.sent{border-color:rgba(255,122,162,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 0 22px rgba(255,122,162,.2)}
 button.love.sent .sub{color:#ffb3c7}
+.sb{position:fixed;inset:0;z-index:20;display:none;flex-direction:column;gap:10px;padding:calc(env(safe-area-inset-top) + 10px) 10px 10px;
+  background:rgba(5,6,10,.82);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+.sb.open{display:flex}
+.sb-head{display:flex;justify-content:space-between;align-items:center;font:500 11px var(--mono);letter-spacing:.08em;color:rgba(255,255,255,.55);padding:0 4px}
+.sb-head button{height:30px;width:auto;padding:0 12px;border-radius:15px;flex-direction:row;gap:6px;font:500 11px var(--mono)}
+.sb-grid{flex:1;min-height:0;display:grid;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(0,1fr)}
+.sb-grid button{height:auto;min-height:60px}
+.sb-grid .em{font-size:24px;line-height:1}
+.sb-grid button.playing{background:rgba(124,242,154,.18);border-color:rgba(124,242,154,.45)}
+@media (orientation: landscape){ .sb-grid{grid-template-columns:repeat(4,minmax(0,1fr))} .sb-grid button{min-height:0} }
 /* Landscape (phone on its side): 3 × 3 tiles; music sits in the top-left cell, buttons fill the rest */
 @media (orientation: landscape){
   #pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto repeat(3,minmax(0,1fr));
@@ -901,6 +912,131 @@ for (const b of BUTTONS) {
   if (!g) { g = {name: b.group, items: []}; groups.push(g); }
   g.items.push(b);
 }
+
+// ---- soundboard: sounds are synthesised on the phone (no files, works offline)
+const SB = (() => {
+  let AC = null, OUT = null;
+  function ctx() {
+    if (!AC) {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      OUT = AC.createDynamicsCompressor(); OUT.connect(AC.destination);
+    }
+    if (AC.state === "suspended") AC.resume();
+    return AC;
+  }
+  function noiseBuf(c, dur) {
+    const b = c.createBuffer(1, Math.ceil(c.sampleRate * dur), c.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    return b;
+  }
+  // percussive: quick attack, exponential decay
+  function hit(g, t, peak, dec) {
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.005 + dec);
+  }
+  // held: attack, sustain, release
+  function hold(g, t, peak, len) {
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.02);
+    g.gain.setValueAtTime(peak, t + Math.max(0.03, len - 0.06)); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  }
+  function osc(c, type, f, t, len, vol, opts) {
+    opts = opts || {};
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    if (opts.to) o.frequency.exponentialRampToValueAtTime(opts.to, t + (opts.glide || len));
+    let node = o;
+    if (opts.lp) { const f2 = c.createBiquadFilter(); f2.type = "lowpass"; f2.frequency.value = opts.lp; o.connect(f2); node = f2; }
+    (opts.perc ? hit : hold)(g, t, vol, len);
+    node.connect(g); g.connect(OUT); o.start(t); o.stop(t + len + 0.1);
+    return o;
+  }
+  function noise(c, t, len, vol, type, freq, q) {
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = noiseBuf(c, len + 0.1); f.type = type; f.frequency.value = freq; if (q) f.Q.value = q;
+    hit(g, t, vol, len); s.connect(f); f.connect(g); g.connect(OUT); s.start(t); s.stop(t + len + 0.1);
+  }
+  const R = Math.random;
+  const sounds = {
+    airhorn(c, t) {
+      for (const [st, len] of [[0, 0.16], [0.22, 0.16], [0.44, 1.0]])
+        for (const f of [466, 470, 699]) osc(c, "sawtooth", f, t + st, len, 0.16, {lp: 2800});
+    },
+    rimshot(c, t) {
+      osc(c, "sine", 190, t, 0.22, 0.9, {to: 80, perc: true}); noise(c, t, 0.1, 0.4, "bandpass", 1800, 1);
+      osc(c, "sine", 150, t + 0.2, 0.28, 0.9, {to: 65, perc: true}); noise(c, t + 0.2, 0.1, 0.4, "bandpass", 1600, 1);
+      noise(c, t + 0.45, 1.1, 0.5, "highpass", 6500); osc(c, "sine", 120, t + 0.45, 0.25, 0.7, {to: 50, perc: true});
+    },
+    trombone(c, t) {
+      const notes = [[293.7, 0.42], [277.2, 0.42], [261.6, 0.42], [246.9, 1.3]];
+      let at = t;
+      notes.forEach(([f, len], i) => {
+        const o = osc(c, "sawtooth", f, at, len, 0.22, {lp: 1100});
+        if (i === 3) { const l = c.createOscillator(), lg = c.createGain(); l.frequency.value = 6; lg.gain.value = 7;
+          l.connect(lg); lg.connect(o.frequency); l.start(at + 0.15); l.stop(at + len); }
+        at += len + 0.04;
+      });
+    },
+    applause(c, t) {
+      for (let i = 0; i < 160; i++) {
+        const at = t + R() * 2.4, fade = 1 - (at - t) / 2.8;
+        noise(c, at, 0.02 + R() * 0.04, (0.12 + R() * 0.2) * fade, "bandpass", 1200 + R() * 2600, 1.2);
+      }
+    },
+    laser(c, t) {
+      osc(c, "square", 1900, t, 0.2, 0.18, {to: 120, perc: true});
+      osc(c, "square", 1700, t + 0.24, 0.2, 0.18, {to: 110, perc: true});
+    },
+    boing(c, t) {
+      const o = osc(c, "sine", 140, t, 0.9, 0.5, {to: 420, glide: 0.08, perc: true});
+      const l = c.createOscillator(), lg = c.createGain();
+      l.frequency.value = 16; lg.gain.setValueAtTime(90, t); lg.gain.exponentialRampToValueAtTime(1, t + 0.9);
+      l.connect(lg); lg.connect(o.frequency); l.start(t); l.stop(t + 0.95);
+    },
+    drumroll(c, t) {
+      let at = t, gap = 0.09, i = 0;
+      while (at < t + 1.7) { noise(c, at, 0.06, 0.15 + 0.35 * (at - t) / 1.7, "bandpass", 1900, 0.9); at += gap; gap = Math.max(0.035, gap * 0.96); i++; }
+      osc(c, "sine", 110, at, 0.4, 0.9, {to: 45, perc: true}); noise(c, at, 1.6, 0.6, "highpass", 5000);
+    },
+    tada(c, t) {
+      osc(c, "sawtooth", 392, t, 0.14, 0.18, {lp: 2500});
+      for (const f of [523.3, 659.3, 784.0, 1046.5]) osc(c, "sawtooth", f, t + 0.17, 1.1, 0.11, {lp: 3000});
+    },
+    crickets(c, t) {
+      for (let g = 0; g < 5; g++) for (let p = 0; p < 3; p++)
+        osc(c, "sine", 4300 + R() * 300, t + g * 0.5 + p * 0.06, 0.035, 0.12, {perc: true});
+    },
+    kaching(c, t) {
+      noise(c, t, 0.08, 0.5, "bandpass", 2500, 2); osc(c, "square", 180, t, 0.08, 0.2, {perc: true, lp: 1200});
+      for (const f of [2093, 2637, 3136]) { osc(c, "sine", f, t + 0.1, 1.2, 0.18, {perc: true}); osc(c, "sine", f * 1.002, t + 0.28, 1.2, 0.14, {perc: true}); }
+    },
+    wrong(c, t) {
+      for (const f of [146, 151]) osc(c, "square", f, t, 0.75, 0.16, {lp: 1400});
+    },
+    whoopee(c, t) {
+      const o = osc(c, "sawtooth", 95, t, 0.9, 0.35, {lp: 520});
+      const curve = new Float32Array(40); for (let i = 0; i < 40; i++) curve[i] = 70 + R() * 70 - i;
+      o.frequency.setValueCurveAtTime(curve, t, 0.85);
+    },
+  };
+  function play(name) { const c = ctx(); sounds[name](c, c.currentTime + 0.02); }
+  return {play};
+})();
+
+const SOUNDS = [["airhorn", "📯", "Airhorn"], ["rimshot", "🥁", "Ba-dum-tss"], ["trombone", "🎺", "Sad trombone"],
+  ["applause", "👏", "Applause"], ["tada", "🎉", "Ta-da"], ["drumroll", "🎊", "Drumroll"], ["laser", "⚡", "Pew pew"],
+  ["boing", "🌀", "Boing"], ["crickets", "🦗", "Crickets"], ["kaching", "💰", "Ka-ching"], ["wrong", "❌", "Wrong"],
+  ["whoopee", "💨", "Whoopee"]];
+const sb = document.createElement("div");
+sb.className = "sb";
+sb.innerHTML = `<div class="sb-head"><span>// soundboard · plays on this phone</span><button id="sb_close" aria-label="Close soundboard">✕ close</button></div>
+  <div class="sb-grid">${SOUNDS.map(([id, em, l]) => `<button data-s="${id}"><span class="em">${em}</span><span>${l}</span></button>`).join("")}</div>`;
+document.body.appendChild(sb);
+sb.querySelectorAll("[data-s]").forEach(el => el.addEventListener("click", () => {
+  try { SB.play(el.dataset.s); } catch (e) {}
+  el.classList.add("playing"); setTimeout(() => el.classList.remove("playing"), 400);
+}));
+document.getElementById("sb_close").addEventListener("click", () => sb.classList.remove("open"));
+
 // ---- volume bar (thin strip along the top)
 const vbar = document.createElement("section");
 vbar.className = "vbar";
@@ -1024,6 +1160,11 @@ for (const g of groups) {
     const el = document.createElement("button");
     el.id = "b_" + b.id;
     el.innerHTML = svg(b.icon) + `<span class="l">${b.label}</span>`;
+    if (b.id === "soundboard") {
+      el.addEventListener("click", () => sb.classList.add("open"));
+      grid.appendChild(el);
+      continue;
+    }
     if (b.id === "love" || b.id === "fact") {
       el.classList.add("msg", b.id);
       el.insertAdjacentHTML("beforeend", '<span class="sub">tap to send</span>');
