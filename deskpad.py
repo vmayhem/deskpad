@@ -122,6 +122,7 @@ def toggle_dark_mode():
 
 BUTTONS = [
     ("love",       "Jurgita",      "heart", "Personal", lambda: send_love()),
+    ("fact",       "Fun fact",     "bulb",  "Personal", lambda: send_fact()),
     ("shot",       "Capture",      "shot", "System", screenshot),
 ]
 
@@ -158,6 +159,7 @@ HOLD_BUTTONS = set()
 
 # Line icons (24×24, stroke). Add your own SVG paths here.
 LINE_ICONS = {
+ "bulb": "<path d=\"M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z\"/>",
  "heart": "<path d=\"M12 20.5S3 15 3 9.2C3 6.3 5.2 4 8 4c1.7 0 3.1.9 4 2.2C12.9 4.9 14.3 4 16 4c2.8 0 5 2.3 5 5.2C21 15 12 20.5 12 20.5z\"/>",
  "playf": "<path d=\"M7 4.5v15l12-7.5z\" fill=\"currentColor\"/>",
  "pausef": "<rect x=\"6\" y=\"4.5\" width=\"4\" height=\"15\" rx=\"1\" fill=\"currentColor\"/><rect x=\"14\" y=\"4.5\" width=\"4\" height=\"15\" rx=\"1\" fill=\"currentColor\"/>",
@@ -492,21 +494,77 @@ LOVE_QUOTES = [
 ]
 
 
-def next_love_message():
-    """A random quote that hasn't been sent yet; starts a new round only when all are used."""
+# Random facts for Jurgita (English and Lithuanian). Same no-repeat rule as the love messages.
+FACTS = [
+    "Fun fact: octopuses have three hearts and blue blood.",
+    "Fun fact: bananas are berries, but strawberries aren't.",
+    "Fun fact: a day on Venus is longer than its whole year.",
+    "Fun fact: wombat poop is cube-shaped.",
+    "Fun fact: sea otters hold hands while they sleep so they don't drift apart.",
+    "Fun fact: there are more possible chess games than atoms in the observable universe.",
+    "Fun fact: the Eiffel Tower grows about 15 cm taller in summer, because the iron expands in the heat.",
+    "Fun fact: a group of flamingos is called a flamboyance.",
+    "Fun fact: butterflies taste with their feet.",
+    "Fun fact: sharks existed before trees did.",
+    "Fun fact: Oxford University is older than the Aztec Empire.",
+    "Fun fact: Cleopatra lived closer in time to the Moon landing than to the building of the Great Pyramid.",
+    "Fun fact: a blue whale's heart weighs about as much as a grand piano.",
+    "Fun fact: koalas sleep up to 22 hours a day.",
+    "Fun fact: lightning is about five times hotter than the surface of the Sun.",
+    "Fun fact: a pineapple takes about two years to grow.",
+    "Fun fact: Scotland's national animal is the unicorn.",
+    "Fun fact: gentoo penguins 'propose' by giving their partner a pebble.",
+    "Fun fact: the Moon drifts about 3.8 cm further away from Earth every year.",
+    "Fun fact: hummingbirds can fly backwards.",
+    "Fun fact: a teaspoon of neutron star would weigh about a billion tonnes.",
+    "Fun fact: crows can recognise human faces and remember them for years.",
+    "Fun fact: Saturn is less dense than water, so it would float in a big enough bathtub.",
+    "Fun fact: honey never spoils; edible honey has been found in ancient Egyptian tombs.",
+    "Fun fact: Venus spins the opposite way to most planets, so the Sun rises in the west there.",
+    "Ar žinojai? Geografinis Europos centras yra Lietuvoje, netoli Vilniaus.",
+    "Ar žinojai? Lietuvių kalba – viena archajiškiausių gyvų indoeuropiečių kalbų, išlaikiusi daug senovinių formų.",
+    "Ar žinojai? 1989 m. Baltijos kelyje apie 2 milijonai žmonių susikibo rankomis per tris šalis.",
+    "Ar žinojai? Lietuva pirmoji iš sovietinių respublikų paskelbė nepriklausomybę – 1990 m. kovo 11 d.",
+    "Ar žinojai? Užupio konstitucijoje parašyta, kad katė neprivalo mylėti savo šeimininko.",
+    "Ar žinojai? Pirmoji lietuviška knyga – Martyno Mažvydo „Katekizmas“, išleista 1547 m.",
+    "Ar žinojai? Per spaudos draudimą 1864–1904 m. knygnešiai slapta gabeno lietuviškas knygas iš Prūsijos.",
+    "Ar žinojai? Trakų salos pilis – vienintelė salos pilis Rytų Europoje.",
+    "Ar žinojai? Baltasis gandras – Lietuvos nacionalinis paukštis.",
+    "Ar žinojai? Vilniaus senamiestis – vienas didžiausių išlikusių senamiesčių Rytų ir Vidurio Europoje.",
+    "Ar žinojai? Kuršių nerijos kopos – vienos aukščiausių judančių smėlio kopų Europoje.",
+    "Ar žinojai? Aštuonkojai turi tris širdis ir mėlyną kraują.",
+    "Ar žinojai? Jūrų ūdros miegodamos susikibusios letenomis, kad nenuplauktų viena nuo kitos.",
+    "Ar žinojai? Bananai yra uogos, o braškės – ne.",
+    "Ar žinojai? Vombatų išmatos yra kubo formos.",
+    "Ar žinojai? Diena Veneroje trunka ilgiau nei metai.",
+    "Ar žinojai? Rykliai Žemėje gyveno dar prieš atsirandant medžiams.",
+    "Ar žinojai? Kleopatra gyveno arčiau žmogaus išsilaipinimo Mėnulyje nei Didžiosios piramidės statybos.",
+    "Ar žinojai? Flamingų būrys angliškai vadinamas „flamboyance“.",
+    "Ar žinojai? Koalos miega iki 22 valandų per parą.",
+    "Ar žinojai? Žaibas yra maždaug penkis kartus karštesnis už Saulės paviršių.",
+    "Ar žinojai? Škotijos nacionalinis gyvūnas – vienaragis.",
+    "Ar žinojai? Varnos atpažįsta žmonių veidus ir prisimena juos metų metus.",
+    "Ar žinojai? Kolibriai gali skristi atbuli.",
+    "Ar žinojai? Mėnulis kasmet nutolsta nuo Žemės maždaug 3,8 cm.",
+]
+
+
+def next_message(pool, key):
+    """A random line from pool that hasn't been sent yet; a new round starts only when all are used."""
     import random
-    used = local_config().get("love_used", [])
-    left = [q for q in LOVE_QUOTES if q not in used]
+    used = local_config().get(key, [])
+    left = [q for q in pool if q not in used]
     if not left:
-        print(f"  love: all {len(LOVE_QUOTES)} quotes used, starting a new round")
+        print(f"  all {len(pool)} messages used, starting a new round")
         last = used[-1] if used else None
         used = []
-        left = [q for q in LOVE_QUOTES if q != last]
+        left = [q for q in pool if q != last]
     pick = random.choice(left)
-    save_local_config(love_used=used + [pick])
+    save_local_config(**{key: used + [pick]})
     return pick
 import threading as _th
-_love = {"last": 0, "waiting": 0, "front": None}
+_love = {"waiting": 0, "front": None}
+_sent_at = {}  # kind -> last successful send time
 _love_send_lock = _th.Lock()   # one message at a time; rapid taps queue up
 _love_count_lock = _th.Lock()
 
@@ -619,6 +677,14 @@ def love_thread():
 
 
 def send_love():
+    send_to_jurgita(LOVE_QUOTES, "love_used", "love")
+
+
+def send_fact():
+    send_to_jurgita(FACTS, "fact_used", "fact")
+
+
+def send_to_jurgita(pool, key, kind):
     """Every tap sends one message. Taps queue and go out in order."""
     thread = love_thread()
     with _love_count_lock:
@@ -628,7 +694,8 @@ def send_love():
         _love["waiting"] += 1
     try:
         with _love_send_lock:
-            _send_love_once(thread, next_love_message())
+            if _send_love_once(thread, next_message(pool, key)):
+                _sent_at[kind] = time.time()
     finally:
         with _love_count_lock:
             _love["waiting"] -= 1
@@ -664,9 +731,8 @@ def _send_love_once(thread, message):
     for _ in range(10):  # wait until the box is empty again (message went)
         time.sleep(0.2)
         if chrome_js(MSG_CHECK, match) == "empty":
-            _love["last"] = time.time()
-            print(f"  love: sent ♥ \"{message}\" (via {how})")
-            return
+            print(f"  sent \"{message}\" (via {how})")
+            return True
     print("  ! love: pressed send, but the text is still there")
     raise RuntimeError("not sent")
 
@@ -708,7 +774,7 @@ def status():
         "volume": int(vol) if vol.isdigit() else None,
         "muted": osa("output muted of (get volume settings)") == "true",
         "music": music_state(),
-        "love_ago": int(time.time() - _love["last"]) if _love["last"] else None,
+        "sent_ago": {k: int(time.time() - t) for k, t in _sent_at.items()},
         "boot": BOOT_ID,
     }
 
@@ -793,7 +859,10 @@ button.ok{background:rgba(124,242,154,.22)} button.err{background:rgba(255,107,1
 .v-num{width:26px;text-align:center;flex-shrink:0;font:500 11px var(--mono);color:rgba(255,255,255,.6)}
 button.hold{position:relative;overflow:hidden;color:#ffb3c7}
 button.love{color:#ffb3c7}
-button.love .sub,button.hold .sub{font:500 10px var(--mono);color:rgba(255,255,255,.5);letter-spacing:.04em}
+button.fact{color:#ffd48a}
+button.fact.sent{border-color:rgba(255,212,138,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 0 22px rgba(255,212,138,.18)}
+button.fact.sent .sub{color:#ffd48a}
+button.msg .sub,button.hold .sub{font:500 10px var(--mono);color:rgba(255,255,255,.5);letter-spacing:.04em}
 button.hold::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:0;background:#ff7aa2;box-shadow:0 0 10px rgba(255,122,162,.7)}
 button.hold.holding::after{width:100%;transition:width .8s linear}
 button.hold.holding{background:rgba(255,122,162,.14)}
@@ -955,8 +1024,8 @@ for (const g of groups) {
     const el = document.createElement("button");
     el.id = "b_" + b.id;
     el.innerHTML = svg(b.icon) + `<span class="l">${b.label}</span>`;
-    if (b.id === "love") {
-      el.classList.add("love");
+    if (b.id === "love" || b.id === "fact") {
+      el.classList.add("msg", b.id);
       el.insertAdjacentHTML("beforeend", '<span class="sub">tap to send</span>');
     }
     if (b.hold) {
@@ -998,12 +1067,13 @@ function apply(s) {
   document.body.classList.remove("offline");
   applyMusic(s.music, s.art);
   applyVol(s);
-  const love = document.querySelector("#b_love .sub");
-  if (love) {
-    const ago = s.love_ago;
+  for (const id of ["love", "fact"]) {
+    const el = document.getElementById("b_" + id);
+    if (!el) continue;
+    const ago = (s.sent_ago || {})[id];
     const fresh = ago != null && ago < 120;
-    love.textContent = fresh ? (ago < 60 ? `sent ♥ ${ago}s ago` : "sent ♥ 1 min ago") : "tap to send";
-    document.getElementById("b_love").classList.toggle("sent", fresh);
+    el.querySelector(".sub").textContent = fresh ? (ago < 60 ? `sent ${ago}s ago` : "sent 1 min ago") : "tap to send";
+    el.classList.toggle("sent", fresh);
   }
   const mic = document.getElementById("b_mic");
   if (mic) {
