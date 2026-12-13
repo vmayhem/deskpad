@@ -434,32 +434,75 @@ def set_volume(v):
 # Leave empty: the first press learns the open chat and saves it in ~/.deskpad.json (not in git).
 # To change it later, delete ~/.deskpad.json (or set a link here).
 MESSENGER_THREAD = ""
-# Each tap sends one of these at random (no repeats until all have been used).
+# Each tap sends one of these at random. Sent quotes are remembered in ~/.deskpad.json,
+# so none repeats (even across restarts) until every one has been used.
 LOVE_QUOTES = [
     "The course of true love never did run smooth. — Shakespeare",
     "Love looks not with the eyes, but with the mind. — Shakespeare",
     "Love all, trust a few, do wrong to none. — Shakespeare",
+    "My bounty is as boundless as the sea, my love as deep. — Shakespeare",
+    "The more I give to thee, the more I have, for both are infinite. — Shakespeare",
+    "I love you with so much of my heart that none is left to protest. — Shakespeare",
+    "The very instant that I saw you, did my heart fly to your service. — Shakespeare",
+    "Shall I compare thee to a summer's day? — Shakespeare",
+    "Love is not love which alters when it alteration finds. — Shakespeare",
+    "So are you to my thoughts as food to life. — Shakespeare",
+    "Never doubt I love. — Shakespeare",
     "Whatever our souls are made of, his and mine are the same. — Emily Brontë",
+    "He's more myself than I am. — Emily Brontë",
+    "I have for the first time found what I can truly love — I have found you. — Charlotte Brontë",
+    "Reader, I married him. — Charlotte Brontë",
     "If I loved you less, I might be able to talk about it more. — Jane Austen",
     "You must allow me to tell you how ardently I admire and love you. — Jane Austen",
+    "You pierce my soul. I am half agony, half hope. — Jane Austen",
+    "I have loved none but you. — Jane Austen",
     "How do I love thee? Let me count the ways. — Elizabeth Barrett Browning",
+    "I love thee to the depth and breadth and height my soul can reach. — Elizabeth Barrett Browning",
     "Grow old along with me! The best is yet to be. — Robert Browning",
     "We loved with a love that was more than love. — Edgar Allan Poe",
     "Each time you happen to me all over again. — Edith Wharton",
     "There is no remedy for love but to love more. — Henry David Thoreau",
+    "Love seems the swiftest, but it is the slowest of all growths. — Mark Twain",
+    "You are part of my existence, part of myself. — Charles Dickens",
+    "What greater thing is there for two human souls than to feel that they are joined for life? — George Eliot",
+    "Everything that I understand, I understand only because I love. — Leo Tolstoy",
+    "She walks in beauty, like the night. — Lord Byron",
+    "O my Luve is like a red, red rose. — Robert Burns",
+    "I cannot exist without you. — John Keats",
+    "I almost wish we were butterflies and liv'd but three summer days. — John Keats",
+    "You have ravish'd me away by a power I cannot resist. — John Keats",
+    "For God's sake hold your tongue, and let me love. — John Donne",
+    "Drink to me only with thine eyes. — Ben Jonson",
+    "Come live with me and be my love. — Christopher Marlowe",
+    "At the touch of love everyone becomes a poet. — Plato",
     "Love is composed of a single soul inhabiting two bodies. — Aristotle",
+    "One word frees us of all the weight and pain of life: that word is love. — Sophocles",
+    "If you wish to be loved, love. — Seneca",
+    "If you want to be loved, be lovable. — Ovid",
     "Love conquers all. — Virgil",
+    "I have not spent a day without loving you. — Napoleon to Josephine",
+    "Ever thine, ever mine, ever ours. — Beethoven",
     "I am my beloved's and my beloved is mine. — Song of Songs 6:3",
+    "Set me as a seal upon thine heart. — Song of Songs 8:6",
+    "Many waters cannot quench love. — Song of Songs 8:7",
     "Love is patient, love is kind. — 1 Corinthians 13:4",
+    "Love never fails. — 1 Corinthians 13:8",
 ]
-_quote_bag = []
 
 
 def next_love_message():
+    """A random quote that hasn't been sent yet; starts a new round only when all are used."""
     import random
-    if not _quote_bag:
-        _quote_bag.extend(random.sample(LOVE_QUOTES, len(LOVE_QUOTES)))
-    return _quote_bag.pop()
+    used = local_config().get("love_used", [])
+    left = [q for q in LOVE_QUOTES if q not in used]
+    if not left:
+        print(f"  love: all {len(LOVE_QUOTES)} quotes used, starting a new round")
+        last = used[-1] if used else None
+        used = []
+        left = [q for q in LOVE_QUOTES if q != last]
+    pick = random.choice(left)
+    save_local_config(love_used=used + [pick])
+    return pick
 import threading as _th
 _love = {"last": 0, "waiting": 0, "front": None}
 _love_send_lock = _th.Lock()   # one message at a time; rapid taps queue up
