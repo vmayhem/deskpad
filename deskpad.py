@@ -93,6 +93,19 @@ def media(cmd):
             return
 
 
+def screenshot():
+    """Full-screen screenshot: saved to the Desktop and copied to the clipboard."""
+    path = os.path.expanduser(time.strftime("~/Desktop/DeskPad %Y-%m-%d at %H.%M.%S.png"))
+    r = subprocess.run(["screencapture", "-x", path], capture_output=True, text=True)
+    if r.returncode != 0 or not os.path.exists(path):
+        msg = (r.stderr or "").strip() or "no file was created"
+        print(f"  ! screenshot failed ({msg}). Allow Terminal in System Settings › Privacy & Security › "
+              "Screen & System Audio Recording, then restart Terminal.")
+        raise RuntimeError("screen recording permission")
+    subprocess.run(["screencapture", "-x", "-c"], capture_output=True)
+    print(f"  saved {path} (also on the clipboard)")
+
+
 def toggle_dark_mode():
     osa('tell application "System Events" to tell appearance preferences '
         'to set dark mode to not dark mode')
@@ -106,7 +119,7 @@ def toggle_dark_mode():
 BUTTONS = [
     ("vol_down",   "Vol −",        "vdown", "Audio",  lambda: change_volume(-10)),
     ("vol_up",     "Vol +",        "vup", "Audio",  lambda: change_volume(+10)),
-    ("shot",       "Capture",      "shot", "System", lambda: sh("screencapture -x ~/Desktop/DeskPad-$(date +%H%M%S).png")),
+    ("shot",       "Capture",      "shot", "System", screenshot),
 ]
 
 # Parked buttons: move a line back into BUTTONS to bring it back.
