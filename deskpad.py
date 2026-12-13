@@ -94,16 +94,20 @@ def media(cmd):
 
 
 def screenshot():
-    """Full-screen screenshot: saved to the Desktop and copied to the clipboard."""
+    """Like ⌘⇧4: drag to select an area (Space to switch to a window, Esc to cancel).
+    The capture is saved to the Desktop and copied to the clipboard."""
     path = os.path.expanduser(time.strftime("~/Desktop/DeskPad %Y-%m-%d at %H.%M.%S.png"))
-    r = subprocess.run(["screencapture", "-x", path], capture_output=True, text=True)
-    if r.returncode != 0 or not os.path.exists(path):
+    r = subprocess.run(["screencapture", "-i", "-x", path], capture_output=True, text=True)
+    if os.path.exists(path):
+        osa('set the clipboard to (read (POSIX file "%s") as «class PNGf»)' % path)
+        print(f"  saved {path} (also on the clipboard)")
+    elif r.returncode == 0:
+        print("  capture cancelled")
+    else:
         msg = (r.stderr or "").strip() or "no file was created"
-        print(f"  ! screenshot failed ({msg}). Allow Terminal in System Settings › Privacy & Security › "
+        print(f"  ! capture failed ({msg}). Allow Terminal in System Settings › Privacy & Security › "
               "Screen & System Audio Recording, then restart Terminal.")
         raise RuntimeError("screen recording permission")
-    subprocess.run(["screencapture", "-x", "-c"], capture_output=True)
-    print(f"  saved {path} (also on the clipboard)")
 
 
 def toggle_dark_mode():
