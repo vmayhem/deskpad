@@ -874,6 +874,26 @@ def watch_and_restart():
     threading.Thread(target=loop, daemon=True).start()
 
 
+
+def music_test():
+    """python3 deskpad.py --music-test : explains what the music widget can see."""
+    print("1) Chrome running / windows and their URLs:")
+    r = subprocess.run(["osascript", "-l", "JavaScript", "-e",
+        "var c=Application('Google Chrome'); if(!c.running()) 'Chrome is NOT running'; else "
+        "JSON.stringify(c.windows().map(function(w){try{return {title:w.title(), mode:w.mode(), "
+        "urls:w.tabs().map(function(t){return t.url()})}}catch(e){return String(e)}}), null, 1)"],
+        capture_output=True, text=True)
+    print(r.stdout.strip() or r.stderr.strip())
+    print("\n2) Raw read of the YouTube Music page:")
+    raw = chrome_js(YTM_READ)
+    print(raw or "(empty)")
+    print("\n3) Processes named like YouTube Music:")
+    print(osa('tell application "System Events" to get {name, bundle identifier} of '
+              '(every process whose name contains "YouTube")') or "(none)")
+    print("\n4) What the widget gets:")
+    print(json.dumps(music_state(), indent=1))
+
+
 def ensure_bluetooth_env():
     """Use a private virtualenv (./.venv) with bleak, creating it on first run.
     Homebrew's Python refuses global pip installs, so this keeps everything self-contained."""
@@ -939,4 +959,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if "--music-test" in sys.argv:
+        music_test()
+    else:
+        main()
