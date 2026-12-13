@@ -1,0 +1,43 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'lt.vaidotas.deskpad'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "lt.vaidotas.deskpad"
+        minSdk 21
+        // Low target keeps Bluetooth permissions simple on the Android 9 phone (no runtime prompts).
+        targetSdk 28
+        versionCode((System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger())
+        versionName "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+    }
+
+    // Fixed key so every new build installs over the previous one.
+    signingConfigs {
+        shared {
+            storeFile file("deskpad.p12")
+            storeType "pkcs12"
+            storePassword "deskpad"
+            keyAlias "deskpad"
+            keyPassword "deskpad"
+        }
+    }
+
+    buildTypes {
+        debug { signingConfig signingConfigs.shared }
+        release { signingConfig signingConfigs.shared; minifyEnabled false }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}

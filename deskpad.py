@@ -228,7 +228,14 @@ for (const b of BUTTONS) {
   el.addEventListener("click", () => fire(b.id, el));
   grid.appendChild(el);
 }
+// Two transports: the Android app (Bluetooth bridge) or plain HTTP (USB / Wi-Fi).
+const BRIDGE = window.DeskPad || null;
+
 async function fire(id, el) {
+  if (BRIDGE) {
+    if (document.body.classList.contains("offline")) { flash(el, "err"); return; }
+    BRIDGE.press(id); flash(el, "ok"); return;
+  }
   try {
     const r = await fetch(`/action/${id}?t=${TOKEN}`, {method: "POST"});
     flash(el, r.ok ? "ok" : "err");
@@ -237,31 +244,40 @@ async function fire(id, el) {
 }
 function flash(el, cls) { el.classList.add(cls); setTimeout(() => el.classList.remove(cls), 350); }
 
+// Apply a status update from the Mac; null means the Mac is not connected.
+function apply(s) {
+  if (!s) { document.body.classList.add("offline"); return; }
+  document.body.classList.remove("offline");
+  document.getElementById("foot").textContent = s.front_app ? "Front app: " + s.front_app : "";
+  const mic = document.getElementById("b_mic");
+  if (mic) { mic.classList.toggle("live", s.mic_on); mic.classList.toggle("dead", !s.mic_on); }
+}
+window.onDeskpadStatus = apply;
+
 async function poll() {
+  if (BRIDGE) return;
   try {
     const s = await (await fetch(`/status?t=${TOKEN}`)).json();
     if (window.BOOT && s.boot && s.boot !== window.BOOT) { location.reload(); return; }
     window.BOOT = s.boot;
-    document.body.classList.remove("offline");
-    document.getElementById("foot").textContent = s.front_app ? "Front app: " + s.front_app : "";
-    const mic = document.getElementById("b_mic");
-    if (mic) { mic.classList.toggle("live", s.mic_on); mic.classList.toggle("dead", !s.mic_on); }
-  } catch (e) {
-    document.body.classList.add("offline");
-  }
+    apply(s);
+  } catch (e) { apply(null); }
 }
-// keep the screen awake (iOS 16.4+)
-async function wake() { try { await navigator.wakeLock.request("screen"); } catch (e) {} }
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { wake(); poll(); } });
-function goFull() {
-  const el = document.documentElement;
-  if (document.fullscreenElement || document.webkitFullscreenElement) return;
-  const req = el.requestFullscreen || el.webkitRequestFullscreen;
-  if (req) { try { const r = req.call(el); if (r && r.catch) r.catch(function(){}); } catch (e) {} }
+
+if (BRIDGE) {
+  document.body.classList.add("offline");  // until the first status arrives
+} else {
+  async function wake() { try { await navigator.wakeLock.request("screen"); } catch (e) {} }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { wake(); poll(); } });
+  document.addEventListener("click", function goFull() {
+    const el = document.documentElement;
+    if (document.fullscreenElement || document.webkitFullscreenElement) return;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (req) { try { const r = req.call(el); if (r && r.catch) r.catch(function(){}); } catch (e) {} }
+  });
+  wake(); poll();
+  setInterval(poll, 3000);
 }
-document.addEventListener("click", goFull);
-wake(); poll();
-setInterval(poll, 3000);
 </script></body></html>"""
 
 
@@ -375,16 +391,93 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._send(403, "{}")
         if path.startswith("/action/"):
             name = path.split("/action/", 1)[1]
-            fn = ACTIONS.get(name)
-            if not fn:
+            if name not in ACTIONS:
                 return self._send(404, '{"error":"unknown action"}')
-            try:
-                fn()
-                print(f"{time.strftime('%H:%M:%S')}  ▶ {name}")
-                return self._send(200, '{"ok":true}')
-            except Exception as e:
-                return self._send(500, json.dumps({"error": str(e)}))
+            ok = run_action(name)
+            return self._send(200 if ok else 500, '{"ok":%s}' % ("true" if ok else "false"))
         self._send(404, "{}")
+
+
+# ---------------------------------------------------------------- Bluetooth (Android app)
+# The phone app advertises a BLE service; the Mac connects, sends it the page,
+# pushes status every few seconds and receives button presses. Works with the VPN on.
+
+BLE_SERVICE = "6e1a0001-7b5c-4c1e-9d2a-1f3b5d7c9a01"
+BLE_COMMAND = "6e1a0002-7b5c-4c1e-9d2a-1f3b5d7c9a01"  # phone -> Mac (notify): button id
+BLE_INBOX = "6e1a0003-7b5c-4c1e-9d2a-1f3b5d7c9a01"    # Mac -> phone (write): JSON lines
+BLE_CHUNK = 180
+
+
+def run_action(name):
+    fn = ACTIONS.get(name)
+    if not fn:
+        print(f"  ? unknown button: {name}")
+        return False
+    try:
+        fn()
+        print(f"{time.strftime('%H:%M:%S')}  ▶ {name}")
+        return True
+    except Exception as e:
+        print(f"  ! {name} failed: {e}")
+        return False
+
+
+async def ble_main():
+    import asyncio
+    import base64
+    import zlib
+    from bleak import BleakScanner, BleakClient
+
+    async def send(client, obj):
+        data = (json.dumps(obj, ensure_ascii=False) + "\n").encode("utf-8")
+        for i in range(0, len(data), BLE_CHUNK):
+            await client.write_gatt_char(BLE_INBOX, data[i:i + BLE_CHUNK], response=True)
+
+    def is_pad(device, adv):
+        return BLE_SERVICE in [u.lower() for u in (adv.service_uuids or [])]
+
+    loop = asyncio.get_running_loop()
+    said_looking = False
+    while True:
+        if not said_looking:
+            print("  Bluetooth: looking for the phone…")
+            said_looking = True
+        try:
+            device = await BleakScanner.find_device_by_filter(is_pad, timeout=10)
+        except Exception as e:
+            if said_looking != "error":
+                print(f"  Bluetooth: can't scan ({e.__class__.__name__}: {e}). Is Bluetooth on and "
+                      "allowed for Terminal? Retrying quietly…")
+                said_looking = "error"
+            await asyncio.sleep(10)
+            continue
+        if not device:
+            continue
+        disconnected = asyncio.Event()
+        try:
+            async with BleakClient(device, disconnected_callback=lambda c: loop.call_soon_threadsafe(disconnected.set)) as client:
+                print(f"  Bluetooth: connected to {device.name or 'phone'} ✔")
+                said_looking = False
+
+                def on_press(_char, data):
+                    name = bytes(data).decode("utf-8", "ignore").strip()
+                    if name:
+                        loop.run_in_executor(None, run_action, name)
+
+                await client.start_notify(BLE_COMMAND, on_press)
+                page = base64.b64encode(zlib.compress(render_page().encode("utf-8"), 9)).decode()
+                await send(client, {"type": "page", "z": page})
+                while not disconnected.is_set():
+                    st = await loop.run_in_executor(None, status)
+                    await send(client, {"type": "status", "status": st})
+                    try:
+                        await asyncio.wait_for(disconnected.wait(), timeout=3)
+                    except asyncio.TimeoutError:
+                        pass
+        except Exception as e:
+            print(f"  Bluetooth: connection dropped ({e.__class__.__name__}). Retrying…")
+        print("  Bluetooth: phone disconnected.")
+        await asyncio.sleep(2)
 
 
 def lan_ip():
@@ -456,6 +549,7 @@ def main():
     if sys.platform != "darwin":
         print("Note: actions are written for macOS; the page and server will still run.")
     print("\n  DeskPad running.\n")
+    print("  Phone app over Bluetooth:  connects by itself (works with the VPN on)")
     print(f"  Phone over USB (Samsung):  http://localhost:{PORT}/?t={TOKEN}")
     print(f"  Same Wi-Fi, no VPN:        http://{lan_ip()}:{PORT}/?t={TOKEN}")
     if ADB:
@@ -468,9 +562,18 @@ def main():
         print("  Auto-update is on: pulls from GitHub every 10 s; the phone refreshes by itself.\n")
     else:
         print("  Auto-reload is on: save a new deskpad.py and the phone updates by itself.\n")
+    import threading
     srv = http.server.ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
-        srv.serve_forever()
+        try:
+            import bleak  # noqa: F401
+        except ImportError:
+            print("  Bluetooth: off. To enable:  python3 -m pip install --user bleak\n")
+            while True:
+                time.sleep(3600)
+        import asyncio
+        asyncio.run(ble_main())
     except KeyboardInterrupt:
         print("\nStopped.")
 
