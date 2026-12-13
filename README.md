@@ -25,3 +25,8 @@ curl -L -o /tmp/deskpad.apk https://github.com/vmayhem/deskpad/releases/download
 ```
 
 The access key for the web version lives in `~/.deskpad_token` and is never committed.
+
+## Music widget (YouTube Music)
+
+Reads the `music.youtube.com` tab in Chrome. One-time setup in Chrome: **View › Developer › Allow JavaScript from Apple Events**,
+and allow Terminal to control Chrome when macOS asks. Controls fall back to the system media keys.

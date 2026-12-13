@@ -104,7 +104,6 @@ def toggle_dark_mode():
 # Groups become sections on the phone screen.
 
 BUTTONS = [
-    ("prev",       "Prev",         "prev", "Audio",  lambda: media("previous track")),
     ("vol_down",   "Vol −",        "vdown", "Audio",  lambda: change_volume(-10)),
     ("vol_up",     "Vol +",        "vup", "Audio",  lambda: change_volume(+10)),
     ("shot",       "Capture",      "shot", "System", lambda: sh("screencapture -x ~/Desktop/DeskPad-$(date +%H%M%S).png")),
@@ -112,6 +111,7 @@ BUTTONS = [
 
 # Parked buttons: move a line back into BUTTONS to bring it back.
 PARKED = [
+    ("prev",       "Prev",         "prev", "Audio",  lambda: media("previous track")),
     ("mic",        "Mic",          "mic", "Calls",  toggle_mic),
     ("zoom_mute",  "Zoom",         "micoff", "Calls",  lambda: (osa('tell application "zoom.us" to activate'),
                                                           keystroke("a", "command", "shift"))),
@@ -134,9 +134,12 @@ PARKED = [
 ]
 
 ACTIONS = {b[0]: b[4] for b in BUTTONS}
+# (widget actions are added further down, after the music section)
 
 # Line icons (24×24, stroke). Add your own SVG paths here.
 LINE_ICONS = {
+ "playf": "<path d=\"M7 4.5v15l12-7.5z\" fill=\"currentColor\"/>",
+ "pausef": "<rect x=\"6\" y=\"4.5\" width=\"4\" height=\"15\" rx=\"1\" fill=\"currentColor\"/><rect x=\"14\" y=\"4.5\" width=\"4\" height=\"15\" rx=\"1\" fill=\"currentColor\"/>",
  "mic": "<rect x=\"9\" y=\"2\" width=\"6\" height=\"12\" rx=\"3\"/><path d=\"M5 10a7 7 0 0 0 14 0M12 17v5\"/>",
  "micoff": "<rect x=\"9\" y=\"2\" width=\"6\" height=\"12\" rx=\"3\"/><path d=\"M5 10a7 7 0 0 0 14 0M12 17v5M3 3l18 18\"/>",
  "video": "<rect x=\"2\" y=\"6\" width=\"14\" height=\"12\" rx=\"2\"/><path d=\"M16 10l6-3v10l-6-3\"/>",
@@ -161,6 +164,122 @@ LINE_ICONS = {
 }
 
 
+# ---------------------------------------------------------------- music (YouTube Music in Chrome)
+# Reads the YouTube Music tab through Chrome's AppleScript bridge. Needs, once:
+#   Chrome › View › Developer › Allow JavaScript from Apple Events
+# Controls fall back to the system media keys if the tab can't be scripted.
+
+CHROME_JXA = r"""
+function run(argv) {
+  var js = argv[0];
+  var c = Application('Google Chrome');
+  if (!c.running()) return JSON.stringify({error: 'not_running'});
+  var ws = c.windows();
+  for (var i = 0; i < ws.length; i++) {
+    var ts = ws[i].tabs();
+    for (var j = 0; j < ts.length; j++) {
+      var u = '';
+      try { u = ts[j].url(); } catch (e) {}
+      if (u.indexOf('music.youtube.com') >= 0) {
+        try { return ts[j].execute({javascript: js}) || ''; }
+        catch (e) {
+          var m = String(e);
+          return JSON.stringify({error: m.indexOf('JavaScript') >= 0 ? 'js_off' : 'error', detail: m});
+        }
+      }
+    }
+  }
+  return JSON.stringify({error: 'no_tab'});
+}
+"""
+
+YTM_READ = r"""(() => {
+  const v = document.querySelector('video');
+  const m = navigator.mediaSession && navigator.mediaSession.metadata;
+  const art = m && m.artwork && m.artwork.length ? m.artwork[m.artwork.length - 1].src : '';
+  return JSON.stringify({title: m ? m.title : '', artist: m ? m.artist : '', album: m ? m.album : '', art: art,
+    playing: v ? !v.paused : false, pos: v ? v.currentTime || 0 : 0, dur: v ? v.duration || 0 : 0});
+})()"""
+
+YTM_CLICK = r"""(() => {
+  const b = document.querySelector('%s');
+  if (!b) return 'missing';
+  b.click(); return 'ok';
+})()"""
+
+
+def chrome_js(js):
+    try:
+        r = subprocess.run(["osascript", "-l", "JavaScript", "-e", CHROME_JXA, js],
+                           capture_output=True, text=True, timeout=6)
+        return r.stdout.strip()
+    except Exception:
+        return ""
+
+
+def media_key(code):
+    """System media key: 16 = play/pause, 17 = next, 18 = previous (needs Accessibility)."""
+    js = ("ObjC.import('Cocoa'); ObjC.import('CoreGraphics');"
+          "function post(down){var ev=$.NSEvent.otherEventWithTypeLocationModifierFlagsTimestampWindowNumberContextSubtypeData1Data2("
+          "14,$.NSMakePoint(0,0),down?0xa00:0xb00,0,0,null,8,(%d<<16)|((down?0xa:0xb)<<8),-1);"
+          "$.CGEventPost(0,ev.CGEvent);} post(true); post(false);" % code)
+    subprocess.run(["osascript", "-l", "JavaScript", "-e", js], capture_output=True, timeout=5)
+
+
+def music_control(selector, key):
+    if chrome_js(YTM_CLICK % selector) != "ok":
+        media_key(key)
+
+
+ART = {"url": None, "id": None, "jpeg": None, "busy": False}
+
+
+def _fetch_art(url):
+    import hashlib
+    import tempfile
+    import urllib.request
+    try:
+        data = urllib.request.urlopen(url, timeout=10).read()
+        with tempfile.TemporaryDirectory() as d:
+            src, dst = os.path.join(d, "in"), os.path.join(d, "out.jpg")
+            open(src, "wb").write(data)
+            # Small JPEG so it travels over Bluetooth quickly.
+            subprocess.run(["sips", "-Z", "192", "-s", "format", "jpeg", "-s", "formatOptions", "70",
+                            src, "--out", dst], capture_output=True, timeout=15)
+            jpeg = open(dst, "rb").read() if os.path.exists(dst) else data
+        ART.update(url=url, id=hashlib.sha1(url.encode()).hexdigest()[:10], jpeg=jpeg)
+    except Exception:
+        ART.update(url=url, id=None, jpeg=None)
+    finally:
+        ART["busy"] = False
+
+
+def music_state():
+    raw = chrome_js(YTM_READ)
+    try:
+        st = json.loads(raw) if raw else {"error": "error"}
+    except ValueError:
+        st = {"error": "error"}
+    url = st.get("art")
+    if url and url != ART["url"] and not ART["busy"]:
+        import threading
+        ART["busy"] = True
+        threading.Thread(target=_fetch_art, args=(url,), daemon=True).start()
+    st.pop("art", None)
+    st["art_id"] = ART["id"] if url and url == ART["url"] else None
+    return st
+
+
+# Actions used by the music widget (not shown as grid buttons).
+WIDGET_ACTIONS = {
+    "music_toggle": lambda: music_control("#play-pause-button", 16),
+    "music_next": lambda: music_control(".next-button", 17),
+    "music_prev": lambda: music_control(".previous-button", 18),
+}
+
+
+ACTIONS.update(WIDGET_ACTIONS)
+
 # ---------------------------------------------------------------- status
 
 def battery():
@@ -178,23 +297,12 @@ def battery():
 
 
 def status():
-    pct, charging = battery()
-    try:
-        load = os.getloadavg()[0]
-        cpu = min(100, round(load / (os.cpu_count() or 1) * 100))
-    except OSError:
-        cpu = None
     vol = osa("output volume of (get volume settings)")
     return {
-        "battery": pct,
-        "charging": charging,
-        "cpu": cpu,
         "mic_on": (mic_level() or 0) > 0,
         "volume": int(vol) if vol.isdigit() else None,
         "muted": osa("output muted of (get volume settings)") == "true",
-        "front_app": osa('tell application "System Events" to get name of first '
-                         'application process whose frontmost is true'),
-        "host": socket.gethostname().split(".")[0],
+        "music": music_state(),
         "boot": BOOT_ID,
     }
 
@@ -241,11 +349,34 @@ button.live{color:var(--acc);font-weight:600;background:rgba(124,242,154,.12);bo
   box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 0 28px rgba(124,242,154,.22)}
 button.dead{color:#ff8a8a;font-weight:600;background:rgba(255,107,107,.12);border-color:rgba(255,107,107,.45)}
 button.ok{background:rgba(124,242,154,.22)} button.err{background:rgba(255,107,107,.25)}
+.music{position:relative;margin-top:10px;padding:12px 14px 14px;border-radius:20px;display:flex;flex-direction:column;gap:10px;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);
+  -webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 10px 30px rgba(0,0,0,.35)}
+.music h2{margin:0}
+.m-top{display:flex;gap:12px;align-items:center;min-width:0}
+.m-art{width:84px;height:84px;flex-shrink:0;border-radius:12px;background:rgba(255,255,255,.08) center/cover no-repeat;
+  border:1px solid rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.4)}
+.m-art svg{width:30px;height:30px}
+.m-art.has svg{display:none}
+.m-txt{min-width:0;display:flex;flex-direction:column;gap:5px}
+.m-title{font:600 16px/1.25 var(--sans);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.m-artist{font:500 11px/1.4 var(--mono);color:rgba(255,255,255,.6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m-bar{height:4px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden}
+.m-fill{height:100%;width:0;background:var(--acc);border-radius:2px;box-shadow:0 0 12px rgba(124,242,154,.6)}
+.m-times{display:flex;justify-content:space-between;margin-top:5px;font:500 11px var(--mono);color:rgba(255,255,255,.55)}
+.m-ctl{display:flex;justify-content:center;align-items:center;gap:18px}
+.m-ctl button{height:48px;width:48px;border-radius:24px;gap:0}
+.m-ctl button.big{height:60px;width:60px;border-radius:30px;color:var(--acc);background:rgba(124,242,154,.12);border-color:rgba(124,242,154,.45);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 0 24px rgba(124,242,154,.2)}
+.m-ctl button.big svg{width:24px;height:24px}
 /* Landscape (phone on its side): one column per group, tiles fill the screen */
 @media (orientation: landscape){
   #pad{display:grid;grid-template-columns:repeat(var(--groups,4),minmax(0,1fr));gap:12px;height:100vh;
     padding:calc(env(safe-area-inset-top) + 8px) 12px 12px}
   .grp{display:flex;flex-direction:column;min-height:0}
+  .music{grid-column:span 2;margin-top:0;justify-content:space-between}
+  .m-art{width:96px;height:96px}
   h2{margin:2px 4px 8px}
   .grid,.grid.c4{grid-template-columns:repeat(var(--cols,2),minmax(0,1fr));grid-template-rows:repeat(var(--rows,3),minmax(0,1fr));
     grid-auto-flow:column;flex:1;min-height:0}
@@ -274,7 +405,56 @@ for (const b of BUTTONS) {
   if (!g) { g = {name: b.group, items: []}; groups.push(g); }
   g.items.push(b);
 }
-pad.style.setProperty("--groups", groups.length);
+// ---- music widget
+const music = document.createElement("section");
+music.className = "music";
+music.innerHTML = `<h2><span>// now playing</span><span>yt music</span></h2>
+  <div class="m-top"><div class="m-art" id="m_art">${svg("music")}</div>
+    <div class="m-txt"><div class="m-title" id="m_title">Nothing playing</div><div class="m-artist" id="m_artist">open music.youtube.com in chrome</div></div></div>
+  <div><div class="m-bar"><div class="m-fill" id="m_fill"></div></div>
+    <div class="m-times"><span id="m_pos">0:00</span><span id="m_dur">0:00</span></div></div>
+  <div class="m-ctl">
+    <button id="m_prev" aria-label="Previous">${svg("prev")}</button>
+    <button id="m_toggle" class="big" aria-label="Play or pause">${svg("playf")}</button>
+    <button id="m_next" aria-label="Next">${svg("next")}</button></div>`;
+pad.appendChild(music);
+for (const [id, action] of [["m_prev", "music_prev"], ["m_toggle", "music_toggle"], ["m_next", "music_next"]]) {
+  const el = document.getElementById(id);
+  el.addEventListener("click", () => { fire(action, el); if (action === "music_toggle") { M.playing = !M.playing; M.at = Date.now(); drawMusic(); } });
+}
+const M = {title: "", playing: false, pos: 0, dur: 0, at: Date.now(), art: null};
+function fmt(t) { t = Math.max(0, Math.floor(t || 0)); return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); }
+function drawMusic() {
+  const pos = Math.min(M.dur || 0, M.pos + (M.playing ? (Date.now() - M.at) / 1000 : 0));
+  document.getElementById("m_fill").style.width = (M.dur ? pos / M.dur * 100 : 0) + "%";
+  document.getElementById("m_pos").textContent = fmt(pos);
+  document.getElementById("m_dur").textContent = fmt(M.dur);
+  document.getElementById("m_toggle").innerHTML = svg(M.playing ? "pausef" : "playf");
+}
+const HINTS = {not_running: "chrome is not running", no_tab: "open music.youtube.com in chrome",
+  js_off: "chrome › view › developer › allow javascript from apple events", error: "can't read chrome"};
+function applyMusic(m, artData) {
+  if (!m) return;
+  const t = document.getElementById("m_title"), a = document.getElementById("m_artist"), art = document.getElementById("m_art");
+  if (m.error || !m.title) {
+    t.textContent = "Nothing playing"; a.textContent = HINTS[m.error] || HINTS.no_tab;
+    M.playing = false; M.pos = 0; M.dur = 0;
+  } else {
+    t.textContent = m.title; a.textContent = [m.artist, m.album].filter(Boolean).join(" · ").toLowerCase();
+    M.playing = !!m.playing; M.pos = m.pos || 0; M.dur = isFinite(m.dur) ? m.dur : 0;
+  }
+  M.at = Date.now();
+  if (artData) { M.art = artData; }
+  else if (!BRIDGE && m.art_id && m.art_id !== M.artId) { M.art = `/art?t=${TOKEN}&id=${m.art_id}`; }
+  if (!m.art_id) M.art = null;
+  M.artId = m.art_id;
+  art.style.backgroundImage = M.art ? `url("${M.art}")` : "";
+  art.classList.toggle("has", !!M.art);
+  drawMusic();
+}
+setInterval(drawMusic, 500);
+
+pad.style.setProperty("--groups", groups.length + 2);
 for (const g of groups) {
   const box = document.createElement("section");
   box.className = "grp";
@@ -316,6 +496,7 @@ function flash(el, cls) { el.classList.add(cls); setTimeout(() => el.classList.r
 function apply(s) {
   if (!s) { document.body.classList.add("offline"); return; }
   document.body.classList.remove("offline");
+  applyMusic(s.music, s.art);
   const mic = document.getElementById("b_mic");
   if (mic) {
     mic.classList.toggle("live", !!s.mic_on); mic.classList.toggle("dead", !s.mic_on);
@@ -457,6 +638,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._send(403, "Forbidden — open the URL with ?t=… printed in the terminal", "text/plain")
         if path == "/":
             return self._send(200, render_page(), "text/html")
+        if path == "/art":
+            if ART["jpeg"]:
+                return self._send(200, ART["jpeg"], "image/jpeg")
+            return self._send(404, "{}")
         if path == "/manifest.json":
             return self._send(200, manifest(), "application/manifest+json")
         if path == "/status":
@@ -545,8 +730,13 @@ async def ble_main():
                 await client.start_notify(BLE_COMMAND, on_press)
                 page = base64.b64encode(zlib.compress(render_page().encode("utf-8"), 9)).decode()
                 await asyncio.wait_for(send(client, {"type": "page", "z": page}), timeout=30)
+                art_sent = None
                 while not disconnected.is_set() and client.is_connected:
                     st = await loop.run_in_executor(None, status)
+                    aid = (st.get("music") or {}).get("art_id")
+                    if aid and aid != art_sent and ART["jpeg"] and ART["id"] == aid:
+                        st["art"] = "data:image/jpeg;base64," + base64.b64encode(ART["jpeg"]).decode()
+                        art_sent = aid
                     # A stale link (phone app restarted, out of range) can hang writes: give up and rescan.
                     await asyncio.wait_for(send(client, {"type": "status", "status": st}), timeout=10)
                     try:
