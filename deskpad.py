@@ -244,6 +244,17 @@ button.live{color:var(--acc);font-weight:600;background:rgba(124,242,154,.12);bo
   box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 0 28px rgba(124,242,154,.22)}
 button.dead{color:#ff8a8a;font-weight:600;background:rgba(255,107,107,.12);border-color:rgba(255,107,107,.45)}
 button.ok{background:rgba(124,242,154,.22)} button.err{background:rgba(255,107,107,.25)}
+/* Landscape (phone on its side): one column per group, tiles fill the screen */
+@media (orientation: landscape){
+  #pad{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;height:100vh;
+    padding:calc(env(safe-area-inset-top) + 8px) 12px 12px}
+  .grp{display:flex;flex-direction:column;min-height:0}
+  h2{margin:2px 4px 8px}
+  .grid,.grid.c4{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;flex:1;min-height:0}
+  button{height:auto;min-height:0}
+  .grid:not(.c4){grid-template-rows:repeat(3,minmax(0,1fr));grid-auto-flow:column}
+  .grid.c4>button:first-child,.grid.c4>button:last-child{grid-column:span 2}
+}
 .offline #pad{opacity:.35}
 .offline::after{content:"\25CB  mac offline \00B7  waiting";position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 14px);
   transform:translateX(-50%);padding:8px 14px;border-radius:99px;white-space:nowrap;font:500 11px var(--mono);letter-spacing:.06em;color:#ffb4b4;
@@ -267,12 +278,15 @@ for (const b of BUTTONS) {
   g.items.push(b);
 }
 for (const g of groups) {
+  const box = document.createElement("section");
+  box.className = "grp";
+  pad.appendChild(box);
   const h = document.createElement("h2");
   h.innerHTML = `<span>// ${g.name}</span><span>${String(g.items.length).padStart(2, "0")}</span>`;
-  pad.appendChild(h);
+  box.appendChild(h);
   const grid = document.createElement("div");
   grid.className = "grid" + (g.items.length === 4 ? " c4" : "");
-  pad.appendChild(grid);
+  box.appendChild(grid);
   for (const b of g.items) {
     const el = document.createElement("button");
     el.id = "b_" + b.id;
