@@ -8,7 +8,7 @@ An old phone as a button pad for my Mac.
 ## Run
 
 ```
-adb reverse tcp:8765 tcp:8765 && python3 deskpad.py
+python3 deskpad.py   # also keeps adb reverse alive
 ```
 
 Phone: `http://localhost:8765/?t=<key>`. The key is in `~/.deskpad_token` (never committed).

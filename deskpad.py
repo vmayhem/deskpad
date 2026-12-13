@@ -403,6 +403,11 @@ def lan_ip():
         s.close()
 
 
+import shutil
+ADB = shutil.which("adb") or next((p for p in ("/opt/homebrew/bin/adb", "/usr/local/bin/adb")
+                                    if os.path.exists(p)), None)
+
+
 def watch_and_restart():
     """Restart the server when this file changes (the page then reloads itself)."""
     import threading
@@ -415,8 +420,13 @@ def watch_and_restart():
     def loop():
         last = os.path.getmtime(path)
         last_pull = 0
+        last_adb = 0
         while True:
             time.sleep(1)
+            if ADB and time.time() - last_adb > 5:
+                last_adb = time.time()
+                subprocess.run([ADB, "reverse", f"tcp:{PORT}", f"tcp:{PORT}"],
+                               capture_output=True, timeout=10)
             if has_git and time.time() - last_pull > PULL_EVERY:
                 last_pull = time.time()
                 r = subprocess.run(["git", "-C", repo, "pull", "--ff-only", "--quiet"],
@@ -445,10 +455,13 @@ def watch_and_restart():
 def main():
     if sys.platform != "darwin":
         print("Note: actions are written for macOS; the page and server will still run.")
-    url = f"http://{lan_ip()}:{PORT}/?t={TOKEN}"
     print("\n  DeskPad running.\n")
-    print(f"  Open on your iPhone (same Wi-Fi):\n\n    {url}\n")
-    print("  Tip: Safari → Share → Add to Home Screen for full-screen.")
+    print(f"  Phone over USB (Samsung):  http://localhost:{PORT}/?t={TOKEN}")
+    print(f"  Same Wi-Fi, no VPN:        http://{lan_ip()}:{PORT}/?t={TOKEN}")
+    if ADB:
+        print("\n  USB link (adb reverse) is kept alive automatically, also after re-plugging.")
+    else:
+        print("\n  adb not found: install with  brew install android-platform-tools")
     print("  Ctrl+C to stop.\n")
     watch_and_restart()
     if os.path.isdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".git")):
