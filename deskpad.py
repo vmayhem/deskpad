@@ -1045,7 +1045,7 @@ const SOUNDS = [
   ["rimshot", "🥁", "Ba-dum-tss", "rimshot"], ["trombone", "🎺", "Sad trombone", "trombone"], ["laugh", "😂", "Laugh"],
   ["applause", "👏", "Applause", "applause"], ["tada", "🎉", "Ta-da", "tada"], ["partyhorn", "🥳", "Party horn"],
   ["boing", "🌀", "Boing", "boing"], ["honk", "🤡", "Honk"], ["fart", "💨", "Fart", "whoopee"],
-  ["kiss", "😘", "Kiss"], ["kaching", "💰", "Ka-ching", "kaching"], ["crickets", "🦗", "Crickets", "crickets", 4],
+  ["kiss", "😘", "Kiss"], ["kaching", "💰", "Ka-ching", "kaching"], ["crickets", "🦗", "Crickets", "crickets", 3],
   ["wrong", "❌", "Wrong", "wrong"], ["falling", "📉", "Falling"], ["boom", "💥", "Boom", "drumroll"],
 ];
 const sb = document.createElement("div");

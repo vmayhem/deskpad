@@ -18,20 +18,23 @@ FUNNY = "https://mixkit.co/free-sound-effects/funny/"
 FUNNY2 = "https://mixkit.co/free-sound-effects/funny/?page=2"
 UNDU = "https://mixkit.co/r/undu-sfx"
 PARTY = "https://mixkit.co/free-sound-effects/party/"
+INSECT = "https://mixkit.co/free-sound-effects/insect/"
 
 # (file name, exact Mixkit title, page that lists it)
 MIXKIT = [
     ("rimshot.mp3", "Drum joke accent", FUNNY),
     ("trombone.mp3", "Sad game over trombone", FUNNY),
     ("laugh.mp3", "Crowd laugh", FUNNY),
-    ("fart.mp3", "Cartoon fart sound", FUNNY),
+    ("fart.mp3", "Cartoon strong fart", FUNNY),
     ("boing.mp3", "Boing hit sound", FUNNY),
     ("honk.mp3", "Clown horn at circus", FUNNY),
     ("falling.mp3", "Cartoon falling whistle", FUNNY),
     ("wrong.mp3", "Funny fail low tone", FUNNY),
     ("kiss.mp3", "Cartoon friendly kiss", FUNNY),
     ("tada.mp3", "Trumpet fanfare", UNDU),
-    ("crickets.mp3", "Crickets and insects in the wild ambience", UNDU),
+    ("crickets.mp3", "Crickets singing in a jungle at night", INSECT),
+    ("applause.mp3", "Small group cheer and applause", UNDU),
+    ("boom.mp3", "Movie trailer epic impact", UNDU),
     ("partyhorn.mp3", "Happy party horn sound", PARTY),
 ]
 
