@@ -201,10 +201,39 @@ YTM_READ = r"""(() => {
     playing: v ? !v.paused : false, pos: v ? v.currentTime || 0 : 0, dur: v ? v.duration || 0 : 0});
 })()"""
 
-YTM_CLICK = r"""(() => {
-  const b = document.querySelector('%s');
-  if (!b) return 'missing';
-  b.click(); return 'ok';
+YTM_ACTION = r"""(() => {
+  const act = '%s';
+  // Collect every element, including inside shadow roots (YouTube Music changes its markup often).
+  const all = [];
+  (function walk(root) { for (const el of root.querySelectorAll('*')) { all.push(el); if (el.shadowRoot) walk(el.shadowRoot); } })(document);
+  const has = (el, name) => el.id === name || (el.classList && el.classList.contains(name));
+  const label = el => ((el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('title'))) || '').toLowerCase();
+  const pick = (names, labels) => all.find(el => names.some(n => has(el, n))) ||
+    all.find(el => /button/i.test(el.tagName) && labels.some(l => label(el).startsWith(l)));
+  const v = document.querySelector('video');
+  if (act === 'toggle') {
+    if (v && (v.currentSrc || v.src)) { if (v.paused) v.play(); else v.pause(); return 'ok:video'; }
+    const b = pick(['play-pause-button'], ['play', 'pause']);
+    if (b) { b.click(); return 'ok:button'; }
+    return 'missing';
+  }
+  const next = act === 'next';
+  const b = pick(next ? ['next-button'] : ['previous-button'], next ? ['next'] : ['previous']);
+  if (b) { b.click(); return 'ok:button'; }
+  // YouTube Music keyboard shortcuts: J = next, K = previous.
+  const key = next ? 'j' : 'k';
+  document.dispatchEvent(new KeyboardEvent('keydown', {key: key, code: 'Key' + key.toUpperCase(),
+    keyCode: key.toUpperCase().charCodeAt(0), which: key.toUpperCase().charCodeAt(0), bubbles: true}));
+  return 'ok:key';
+})()"""
+
+YTM_BUTTONS = r"""(() => {
+  const out = [];
+  (function walk(root) { for (const el of root.querySelectorAll('*')) {
+    if (/button/i.test(el.tagName) || el.getAttribute('role') === 'button')
+      out.push([el.tagName.toLowerCase(), el.id, String(el.className).slice(0, 60), el.getAttribute('aria-label') || el.getAttribute('title') || ''].join(' | '));
+    if (el.shadowRoot) walk(el.shadowRoot); } })(document.querySelector('ytmusic-player-bar') || document);
+  return out.slice(0, 40).join('\n');
 })()"""
 
 
@@ -232,12 +261,12 @@ def media_key(code):
     subprocess.run(["osascript", "-l", "JavaScript", "-e", js], capture_output=True, timeout=5)
 
 
-def music_control(selector, key):
-    r = chrome_js(YTM_CLICK % selector)
-    if r == "ok":
-        print(f"  music: clicked {selector}")
+def music_control(action, key):
+    r = chrome_js(YTM_ACTION % action)
+    if r.startswith("ok"):
+        print(f"  music: {action} via {r[3:]}")
     else:
-        print(f"  music: couldn't click {selector} ({r[:80] or 'no answer'}), sending media key instead")
+        print(f"  music: {action} failed in the page ({r[:80] or 'no answer'}), sending media key instead")
         media_key(key)
 
 
@@ -253,8 +282,7 @@ YTM_ENSURE_PLAYING = r"""(() => {
   const v = document.querySelector('video');
   if (v && (v.currentSrc || v.src) && !v.paused) return 'playing';
   if (v && (v.currentSrc || v.src)) {
-    const b = document.querySelector('#play-pause-button');
-    if (b) b.click(); else v.play();
+    v.play();
     return 'tried';
   }
   return location.href.indexOf('list=') >= 0 ? 'wait' : 'empty';
@@ -298,7 +326,7 @@ def music_toggle():
         chrome_js("location.href = %s; 'ok'" % json.dumps(MUSIC_START_URL))
         _ensure_playing()
     else:
-        music_control("#play-pause-button", 16)
+        music_control("toggle", 16)
 
 
 ART = {"url": None, "id": None, "jpeg": None, "busy": False}
@@ -354,8 +382,8 @@ def music_state():
 # Actions used by the music widget (not shown as grid buttons).
 WIDGET_ACTIONS = {
     "music_toggle": music_toggle,
-    "music_next": lambda: music_control(".next-button", 17),
-    "music_prev": lambda: music_control(".previous-button", 18),
+    "music_next": lambda: music_control("next", 17),
+    "music_prev": lambda: music_control("prev", 18),
 }
 
 
@@ -916,6 +944,8 @@ def music_test():
     print("\n3) Processes named like YouTube Music:")
     print(osa('tell application "System Events" to get {name, bundle identifier} of '
               '(every process whose name contains "YouTube")') or "(none)")
+    print("\n3b) Buttons in the YouTube Music player bar:")
+    print(chrome_js(YTM_BUTTONS) or "(none found)")
     print("\n4) What the widget gets:")
     print(json.dumps(music_state(), indent=1))
     print("\n5) Sending the play/pause media key now (music should start or stop)…")
