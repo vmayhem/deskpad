@@ -153,7 +153,7 @@ PARKED = [
 
 ACTIONS = {b[0]: b[4] for b in BUTTONS}
 # Buttons that must be pressed and held (~0.8 s) so a stray tap does nothing.
-HOLD_BUTTONS = {"love"}
+HOLD_BUTTONS = set()
 # (widget actions are added further down, after the music section)
 
 # Line icons (24×24, stroke). Add your own SVG paths here.
@@ -435,8 +435,10 @@ def set_volume(v):
 # To change it later, delete ~/.deskpad.json (or set a link here).
 MESSENGER_THREAD = ""
 LOVE_MESSAGE = "Aš tave labai myliu!"
-LOVE_MIN_GAP = 30  # seconds between sends, so a double press can't send twice
-_love = {"last": 0}
+import threading as _th
+_love = {"last": 0, "waiting": 0, "front": None}
+_love_send_lock = _th.Lock()   # one message at a time; rapid taps queue up
+_love_count_lock = _th.Lock()
 
 CHROME_OPEN_TAB = r"""
 function run(argv) {
@@ -547,15 +549,31 @@ def love_thread():
 
 
 def send_love():
+    """Every tap sends one message. Taps queue and go out in order."""
     thread = love_thread()
-    if time.time() - _love["last"] < LOVE_MIN_GAP:
-        print(f"  love: skipped, sent {int(time.time() - _love['last'])} s ago")
-        return
+    with _love_count_lock:
+        if _love["waiting"] == 0:
+            _love["front"] = osa('tell application "System Events" to get name of first application process '
+                                 'whose frontmost is true')
+        _love["waiting"] += 1
+    try:
+        with _love_send_lock:
+            _send_love_once(thread)
+    finally:
+        with _love_count_lock:
+            _love["waiting"] -= 1
+            done = _love["waiting"] == 0
+            front = _love["front"]
+        if done and front and front != "Google Chrome":
+            osa(f'tell application "{front}" to activate')
+
+
+def _send_love_once(thread):
     thread_id = thread.rstrip("/").split("/")[-1]
-    front = osa('tell application "System Events" to get name of first application process whose frontmost is true')
     r = subprocess.run(["osascript", "-l", "JavaScript", "-e", CHROME_OPEN_TAB, thread, thread_id],
                        capture_output=True, text=True, timeout=15)
-    print(f"  love: conversation {r.stdout.strip() or r.stderr.strip()[-80:]}")
+    if r.stdout.strip() != "found":
+        print(f"  love: conversation {r.stdout.strip() or r.stderr.strip()[-80:]}")
     q = json.dumps(LOVE_MESSAGE)
     match = "/t/" + thread_id
     state = "wait"
@@ -564,26 +582,23 @@ def send_love():
         state = chrome_js(MSG_TYPE % (q, q, q), match)
         if state in ("typed", "draft"):
             break
-        time.sleep(0.7)
-    print(f"  love: page ready after {time.time() - t0:.1f} s ({state[:60]})")
-    try:
-        if state == "draft":
-            print("  ! love: there is an unsent draft in that chat; not touching it")
-            raise RuntimeError("draft in the way")
-        if state != "typed":
-            print(f"  ! love: couldn't type the message ({state[:80]})")
-            raise RuntimeError("couldn't type")
-        time.sleep(0.4)
-        how = chrome_js(MSG_SEND, match)
-        time.sleep(0.8)
-        ok = chrome_js(MSG_CHECK, match) == "empty"
-        print(f"  love: {'sent ♥' if ok else 'pressed send, but the text is still there'} (via {how})")
-        if not ok:
-            raise RuntimeError("not sent")
-        _love["last"] = time.time()
-    finally:
-        if front and front != "Google Chrome":
-            osa(f'tell application "{front}" to activate')
+        time.sleep(0.3)
+    if state == "draft":
+        print("  ! love: there is an unsent draft in that chat; not touching it")
+        raise RuntimeError("draft in the way")
+    if state != "typed":
+        print(f"  ! love: couldn't type the message after {time.time() - t0:.0f} s ({state[:80]})")
+        raise RuntimeError("couldn't type")
+    time.sleep(0.25)
+    how = chrome_js(MSG_SEND, match)
+    for _ in range(10):  # wait until the box is empty again (message went)
+        time.sleep(0.2)
+        if chrome_js(MSG_CHECK, match) == "empty":
+            _love["last"] = time.time()
+            print(f"  love: sent ♥ (via {how})")
+            return
+    print("  ! love: pressed send, but the text is still there")
+    raise RuntimeError("not sent")
 
 
 # Actions used by the widgets (music, volume bar), not shown as grid buttons.
@@ -707,12 +722,13 @@ button.ok{background:rgba(124,242,154,.22)} button.err{background:rgba(255,107,1
 .vbar.muted .v-fill{background:rgba(255,255,255,.3);box-shadow:none}
 .v-num{width:26px;text-align:center;flex-shrink:0;font:500 11px var(--mono);color:rgba(255,255,255,.6)}
 button.hold{position:relative;overflow:hidden;color:#ffb3c7}
-button.hold .sub{font:500 10px var(--mono);color:rgba(255,255,255,.5);letter-spacing:.04em}
+button.love{color:#ffb3c7}
+button.love .sub,button.hold .sub{font:500 10px var(--mono);color:rgba(255,255,255,.5);letter-spacing:.04em}
 button.hold::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:0;background:#ff7aa2;box-shadow:0 0 10px rgba(255,122,162,.7)}
 button.hold.holding::after{width:100%;transition:width .8s linear}
 button.hold.holding{background:rgba(255,122,162,.14)}
-button.hold.sent{border-color:rgba(255,122,162,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 0 22px rgba(255,122,162,.2)}
-button.hold.sent .sub{color:#ffb3c7}
+button.love.sent{border-color:rgba(255,122,162,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 0 22px rgba(255,122,162,.2)}
+button.love.sent .sub{color:#ffb3c7}
 /* Landscape (phone on its side): 3 × 3 tiles; music sits in the top-left cell, buttons fill the rest */
 @media (orientation: landscape){
   #pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto repeat(3,minmax(0,1fr));
@@ -869,9 +885,12 @@ for (const g of groups) {
     const el = document.createElement("button");
     el.id = "b_" + b.id;
     el.innerHTML = svg(b.icon) + `<span class="l">${b.label}</span>`;
+    if (b.id === "love") {
+      el.classList.add("love");
+      el.insertAdjacentHTML("beforeend", '<span class="sub">tap to send</span>');
+    }
     if (b.hold) {
       el.classList.add("hold");
-      el.insertAdjacentHTML("beforeend", '<span class="sub">hold to send</span>');
       let t = null;
       const stop = () => { clearTimeout(t); t = null; el.classList.remove("holding"); };
       el.addEventListener("pointerdown", () => { stop(); el.classList.add("holding"); t = setTimeout(() => { stop(); fire(b.id, el); }, 800); });
@@ -913,7 +932,7 @@ function apply(s) {
   if (love) {
     const ago = s.love_ago;
     const fresh = ago != null && ago < 120;
-    love.textContent = fresh ? (ago < 60 ? `sent ♥ ${ago}s ago` : "sent ♥ 1 min ago") : "hold to send";
+    love.textContent = fresh ? (ago < 60 ? `sent ♥ ${ago}s ago` : "sent ♥ 1 min ago") : "tap to send";
     document.getElementById("b_love").classList.toggle("sent", fresh);
   }
   const mic = document.getElementById("b_mic");
