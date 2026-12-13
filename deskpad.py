@@ -121,13 +121,13 @@ def toggle_dark_mode():
 # Groups become sections on the phone screen.
 
 BUTTONS = [
-    ("vol_down",   "Vol −",        "vdown", "Audio",  lambda: change_volume(-10)),
-    ("vol_up",     "Vol +",        "vup", "Audio",  lambda: change_volume(+10)),
     ("shot",       "Capture",      "shot", "System", screenshot),
 ]
 
 # Parked buttons: move a line back into BUTTONS to bring it back.
 PARKED = [
+    ("vol_up",     "Vol +",        "vup", "Audio",  lambda: change_volume(+10)),
+    ("vol_down",   "Vol −",        "vdown", "Audio",  lambda: change_volume(-10)),
     ("prev",       "Prev",         "prev", "Audio",  lambda: media("previous track")),
     ("mic",        "Mic",          "mic", "Calls",  toggle_mic),
     ("zoom_mute",  "Zoom",         "micoff", "Calls",  lambda: (osa('tell application "zoom.us" to activate'),
@@ -418,8 +418,19 @@ def music_state():
     return st
 
 
-# Actions used by the music widget (not shown as grid buttons).
+def set_volume(v):
+    v = max(0, min(100, int(float(v))))
+    osa(f"set volume output volume {v}")
+    if v > 0:
+        osa("set volume output muted false")
+
+
+# Actions used by the widgets (music, volume bar), not shown as grid buttons.
 WIDGET_ACTIONS = {
+    "vol_set": set_volume,
+    "vol_down": lambda: change_volume(-6),
+    "vol_up": lambda: change_volume(+6),
+    "vol_mute": toggle_mute,
     "music_toggle": music_toggle,
     "music_next": lambda: music_control("next", 17),
     "music_prev": lambda: music_control("prev", 18),
@@ -519,10 +530,25 @@ button.ok{background:rgba(124,242,154,.22)} button.err{background:rgba(255,107,1
 .m-ctl button.big{height:34px;width:34px;border-radius:17px;color:var(--acc);background:rgba(124,242,154,.12);border-color:rgba(124,242,154,.45);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 0 18px rgba(124,242,154,.2)}
 .m-ctl button.big svg{width:16px;height:16px}
+.vbar{display:flex;align-items:center;gap:6px;height:34px;padding:0 6px;border-radius:17px;margin-top:6px;
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);
+  -webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+.vbar button{height:26px;width:26px;border-radius:13px;flex-shrink:0;gap:0;background:transparent;border:0;box-shadow:none;color:rgba(255,255,255,.8)}
+.vbar button svg{width:15px;height:15px}
+.vbar button:active{background:rgba(255,255,255,.12)}
+.vbar button.muted{color:#ff8a8a}
+.v-track{position:relative;flex:1;height:26px;touch-action:none;cursor:pointer}
+.v-track::before{content:"";position:absolute;left:0;right:0;top:12px;height:3px;border-radius:2px;background:rgba(255,255,255,.14)}
+.v-fill{position:absolute;left:0;top:12px;height:3px;border-radius:2px;background:var(--acc);box-shadow:0 0 10px rgba(124,242,154,.5)}
+.v-knob{position:absolute;top:6px;width:14px;height:14px;margin-left:-7px;border-radius:7px;background:#eef0f4;box-shadow:0 0 0 3px rgba(124,242,154,.25)}
+.vbar.muted .v-fill{background:rgba(255,255,255,.3);box-shadow:none}
+.v-num{width:26px;text-align:center;flex-shrink:0;font:500 11px var(--mono);color:rgba(255,255,255,.6)}
 /* Landscape (phone on its side): 3 × 3 tiles; music sits in the top-left cell, buttons fill the rest */
 @media (orientation: landscape){
-  #pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));
-    grid-auto-rows:minmax(0,1fr);gap:10px;height:100vh;padding:calc(env(safe-area-inset-top) + 10px) 10px 10px}
+  #pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto repeat(3,minmax(0,1fr));
+    grid-auto-rows:minmax(0,1fr);gap:10px;height:100vh;padding:calc(env(safe-area-inset-top) + 8px) 10px 10px}
+  .vbar{grid-column:1 / -1;margin-top:0}
   .grp,.grp .grid{display:contents}
   .grp h2{display:none}
   .music{margin-top:0}
@@ -551,6 +577,59 @@ for (const b of BUTTONS) {
   if (!g) { g = {name: b.group, items: []}; groups.push(g); }
   g.items.push(b);
 }
+// ---- volume bar (thin strip along the top)
+const vbar = document.createElement("section");
+vbar.className = "vbar";
+vbar.innerHTML = `<button id="v_down" aria-label="Volume down">${svg("vdown")}</button>
+  <div class="v-track" id="v_track" role="slider" aria-label="Volume" aria-valuemin="0" aria-valuemax="100">
+    <div class="v-fill" id="v_fill"></div><div class="v-knob" id="v_knob"></div></div>
+  <button id="v_up" aria-label="Volume up">${svg("vup")}</button>
+  <span class="v-num" id="v_num">–</span>
+  <button id="v_mute" aria-label="Mute">${svg("vmute")}</button>`;
+pad.appendChild(vbar);
+const V = {vol: null, muted: false, touchedAt: 0, lastSent: 0, timer: null};
+function drawVol() {
+  const v = V.vol == null ? 0 : V.vol;
+  document.getElementById("v_fill").style.width = v + "%";
+  document.getElementById("v_knob").style.left = v + "%";
+  document.getElementById("v_num").textContent = V.vol == null ? "–" : (V.muted ? "off" : String(v));
+  document.getElementById("v_track").setAttribute("aria-valuenow", v);
+  vbar.classList.toggle("muted", V.muted);
+  const m = document.getElementById("v_mute");
+  m.classList.toggle("muted", V.muted);
+}
+function sendVol(force) {
+  const now = Date.now();
+  clearTimeout(V.timer);
+  if (force || now - V.lastSent > 150) { V.lastSent = now; send("vol_set:" + V.vol); }
+  else V.timer = setTimeout(() => sendVol(true), 150);
+}
+const track = document.getElementById("v_track");
+function volFromEvent(e) {
+  const r = track.getBoundingClientRect();
+  const x = (e.touches ? e.touches[0].clientX : e.clientX) - r.left;
+  V.vol = Math.round(Math.max(0, Math.min(1, x / r.width)) * 100);
+  V.muted = false; V.touchedAt = Date.now(); drawVol(); sendVol(false);
+}
+let dragging = false;
+track.addEventListener("pointerdown", e => { dragging = true; try { track.setPointerCapture(e.pointerId); } catch (x) {} volFromEvent(e); });
+track.addEventListener("pointermove", e => { if (dragging) volFromEvent(e); });
+track.addEventListener("pointerup", e => { dragging = false; sendVol(true); });
+track.addEventListener("pointercancel", () => { dragging = false; });
+for (const [id, action, delta] of [["v_down", "vol_down", -6], ["v_up", "vol_up", 6], ["v_mute", "vol_mute", 0]]) {
+  const el = document.getElementById(id);
+  el.addEventListener("click", () => {
+    V.touchedAt = Date.now();
+    if (delta) { V.vol = Math.max(0, Math.min(100, (V.vol || 0) + delta)); V.muted = false; } else V.muted = !V.muted;
+    drawVol(); send(action);
+  });
+}
+function applyVol(s) {
+  if (Date.now() - V.touchedAt < 2000) return;  // don't fight the finger
+  if (s.volume != null) V.vol = s.volume;
+  V.muted = !!s.muted; drawVol();
+}
+
 // ---- music widget
 const music = document.createElement("section");
 music.className = "music";
@@ -628,6 +707,10 @@ for (const g of groups) {
 // Two transports: the Android app (Bluetooth bridge) or plain HTTP (USB / Wi-Fi).
 const BRIDGE = window.DeskPad || null;
 
+async function send(id) {
+  if (BRIDGE) { if (!document.body.classList.contains("offline")) BRIDGE.press(id); return; }
+  try { await fetch(`/action/${encodeURIComponent(id)}?t=${TOKEN}`, {method: "POST"}); } catch (e) {}
+}
 async function fire(id, el) {
   if (BRIDGE) {
     if (document.body.classList.contains("offline")) { flash(el, "err"); return; }
@@ -646,6 +729,7 @@ function apply(s) {
   if (!s) { document.body.classList.add("offline"); return; }
   document.body.classList.remove("offline");
   applyMusic(s.music, s.art);
+  applyVol(s);
   const mic = document.getElementById("b_mic");
   if (mic) {
     mic.classList.toggle("live", !!s.mic_on); mic.classList.toggle("dead", !s.mic_on);
@@ -803,7 +887,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._send(403, "{}")
         if path.startswith("/action/"):
             name = path.split("/action/", 1)[1]
-            if name not in ACTIONS:
+            from urllib.parse import unquote
+            name = unquote(name)
+            if name.partition(":")[0] not in ACTIONS:
                 return self._send(404, '{"error":"unknown action"}')
             ok = run_action(name)
             return self._send(200 if ok else 500, '{"ok":%s}' % ("true" if ok else "false"))
@@ -821,13 +907,15 @@ BLE_CHUNK = 180
 
 
 def run_action(name):
-    fn = ACTIONS.get(name)
+    base, _, arg = name.partition(":")
+    fn = ACTIONS.get(base)
     if not fn:
         print(f"  ? unknown button: {name}")
         return False
     try:
-        fn()
-        print(f"{time.strftime('%H:%M:%S')}  ▶ {name}")
+        fn(arg) if arg else fn()
+        if base != "vol_set":  # the slider sends many of these; keep the log readable
+            print(f"{time.strftime('%H:%M:%S')}  ▶ {name}")
         return True
     except Exception as e:
         print(f"  ! {name} failed: {e}")
