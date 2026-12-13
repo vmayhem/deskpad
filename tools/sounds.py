@@ -66,7 +66,9 @@ def fetch(dest, verbose=True):
     pages, ok, missing = {}, 0, []
     for name, title, page in MIXKIT:
         path = os.path.join(dest, name)
-        if os.path.exists(path) and os.path.getsize(path) > 1000:
+        src = path + ".src"  # remembers which Mixkit title the file came from
+        same = os.path.exists(src) and open(src).read().strip() == title
+        if os.path.exists(path) and os.path.getsize(path) > 1000 and same:
             ok += 1
             continue
         try:
@@ -79,6 +81,8 @@ def fetch(dest, verbose=True):
             data = get(f"https://assets.mixkit.co/active_storage/sfx/{sid}/{sid}-preview.mp3")
             with open(path, "wb") as f:
                 f.write(data)
+            with open(src, "w") as f:
+                f.write(title)
             ok += 1
             if verbose:
                 print(f"  sounds: {name} <- '{title}' (#{sid}, {len(data) // 1024} KB)")
