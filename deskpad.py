@@ -220,10 +220,19 @@ YTM_ACTION = r"""(() => {
     return 'missing';
   }
   const next = act === 'next';
-  const b = pick(next ? ['next-button'] : ['previous-button'], next ? ['next'] : ['previous']);
+  // Candidates: anything button-like labelled next/previous (or with the old class names).
+  const words = next ? ['next', 'skip'] : ['previous', 'prev', 'back'];
+  const cands = all.filter(el => (/button/i.test(el.tagName) || el.getAttribute && el.getAttribute('role') === 'button') &&
+      (has(el, next ? 'next-button' : 'previous-button') || words.some(w => label(el).startsWith(w))))
+    .map(el => ({el: el, r: el.getBoundingClientRect()}))
+    .filter(c => c.r.width > 0 && c.r.height > 0);
+  // The playback controls sit at the bottom of the window; carousel arrows sit higher up.
+  cands.sort((a, b) => b.r.bottom - a.r.bottom);
+  const b = cands.length ? cands[0].el : null;
   if (b) {
     b.click();
-    return 'ok:button ' + b.tagName.toLowerCase() + (b.id ? '#' + b.id : '') + ' "' + label(b) + '"' + (bar === document ? ' (no player bar!)' : '');
+    return 'ok:button ' + b.tagName.toLowerCase() + ' "' + label(b) + '" at y=' + Math.round(cands[0].r.bottom) +
+      ' of ' + window.innerHeight + ' (' + cands.length + ' candidates)';
   }
   // YouTube Music keyboard shortcuts: J = next, K = previous.
   const key = next ? 'j' : 'k';
