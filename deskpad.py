@@ -231,6 +231,56 @@ def music_control(selector, key):
         media_key(key)
 
 
+# What "play" starts when nothing is loaded: your Liked music on YouTube Music.
+# Swap in any YouTube Music playlist/mix link you prefer.
+MUSIC_START_URL = "https://music.youtube.com/watch?list=LM"
+
+YTM_ENSURE_PLAYING = r"""(() => {
+  const v = document.querySelector('video');
+  if (v && (v.currentSrc || v.src) && !v.paused) return 'playing';
+  if (v && (v.currentSrc || v.src)) {
+    const b = document.querySelector('#play-pause-button');
+    if (b) b.click(); else v.play();
+    return 'tried';
+  }
+  const pb = document.querySelector('ytmusic-play-button-renderer');
+  if (pb) { pb.click(); return 'tried'; }
+  return 'wait';
+})()"""
+
+
+def _ensure_playing(tries=12):
+    import threading
+
+    def loop():
+        for _ in range(tries):
+            time.sleep(1.5)
+            if chrome_js(YTM_ENSURE_PLAYING) == "playing":
+                return
+    threading.Thread(target=loop, daemon=True).start()
+
+
+def music_toggle():
+    raw = chrome_js(YTM_READ)
+    try:
+        st = json.loads(raw) if raw else {"error": "error"}
+    except ValueError:
+        st = {"error": "error"}
+    err = st.get("error")
+    if err in ("not_running", "no_tab"):
+        # Nothing open: open YouTube Music and start playing.
+        sh(f'open -a "Google Chrome" "{MUSIC_START_URL}"')
+        _ensure_playing()
+    elif err:
+        media_key(16)  # can't script the tab: use the play/pause media key
+    elif not st.get("title"):
+        # Tab open but nothing loaded: load the start playlist in that tab.
+        chrome_js("location.href = %s; 'ok'" % json.dumps(MUSIC_START_URL))
+        _ensure_playing()
+    else:
+        music_control("#play-pause-button", 16)
+
+
 ART = {"url": None, "id": None, "jpeg": None, "busy": False}
 
 
@@ -272,7 +322,7 @@ def music_state():
 
 # Actions used by the music widget (not shown as grid buttons).
 WIDGET_ACTIONS = {
-    "music_toggle": lambda: music_control("#play-pause-button", 16),
+    "music_toggle": music_toggle,
     "music_next": lambda: music_control(".next-button", 17),
     "music_prev": lambda: music_control(".previous-button", 18),
 }
