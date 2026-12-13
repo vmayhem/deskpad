@@ -174,17 +174,16 @@ function run(argv) {
   var js = argv[0];
   var c = Application('Google Chrome');
   if (!c.running()) return JSON.stringify({error: 'not_running'});
-  var ws = c.windows();
-  for (var i = 0; i < ws.length; i++) {
-    var ts = ws[i].tabs();
-    for (var j = 0; j < ts.length; j++) {
-      var u = '';
-      try { u = ts[j].url(); } catch (e) {}
-      if (u.indexOf('music.youtube.com') >= 0) {
-        try { return ts[j].execute({javascript: js}) || ''; }
+  // One Apple Event for all URLs (fast even with 100+ tabs), then script just the music tab.
+  var urls = c.windows.tabs.url();
+  for (var i = 0; i < urls.length; i++) {
+    for (var j = 0; j < urls[i].length; j++) {
+      if (String(urls[i][j]).indexOf('music.youtube.com') >= 0) {
+        var t = c.windows[i].tabs[j];
+        try { return t.execute({javascript: js}) || ''; }
         catch (e) {
           var m = String(e), title = '';
-          try { title = ts[j].title(); } catch (e2) {}
+          try { title = t.title(); } catch (e2) {}
           return JSON.stringify({error: m.indexOf('JavaScript') >= 0 ? 'js_off' : 'error', detail: m, tab_title: title});
         }
       }
@@ -212,9 +211,15 @@ YTM_CLICK = r"""(() => {
 def chrome_js(js):
     try:
         r = subprocess.run(["osascript", "-l", "JavaScript", "-e", CHROME_JXA, js],
-                           capture_output=True, text=True, timeout=6)
+                           capture_output=True, text=True, timeout=10)
+        if r.returncode != 0 and r.stderr.strip():
+            print("  music: chrome script error: " + r.stderr.strip().splitlines()[-1])
         return r.stdout.strip()
-    except Exception:
+    except subprocess.TimeoutExpired:
+        print("  music: chrome didn't answer within 10 s")
+        return ""
+    except Exception as e:
+        print(f"  music: {e}")
         return ""
 
 
@@ -228,7 +233,11 @@ def media_key(code):
 
 
 def music_control(selector, key):
-    if chrome_js(YTM_CLICK % selector) != "ok":
+    r = chrome_js(YTM_CLICK % selector)
+    if r == "ok":
+        print(f"  music: clicked {selector}")
+    else:
+        print(f"  music: couldn't click {selector} ({r[:80] or 'no answer'}), sending media key instead")
         media_key(key)
 
 
@@ -269,13 +278,13 @@ def _ensure_playing(tries=12):
     threading.Thread(target=loop, daemon=True).start()
 
 
+LAST_MUSIC = {}
+
+
 def music_toggle():
-    raw = chrome_js(YTM_READ)
-    try:
-        st = json.loads(raw) if raw else {"error": "error"}
-    except ValueError:
-        st = {"error": "error"}
+    st = LAST_MUSIC or {"error": "error"}
     err = st.get("error")
+    print(f"  music: play pressed (state: {err or ('playing' if st.get('playing') else 'paused')})")
     if err in ("not_running", "no_tab"):
         # Nothing open: launch the YouTube Music app (or a Chrome tab if it isn't installed).
         r = subprocess.run(["open", "-a", MUSIC_APP], capture_output=True)
@@ -330,6 +339,8 @@ def music_state():
         if t and t != "YouTube Music":
             st = {"title": t, "artist": "", "album": "", "art": "", "playing": True, "pos": 0, "dur": 0,
                   "limited": True}
+    LAST_MUSIC.clear()
+    LAST_MUSIC.update(st)
     url = st.get("art")
     if url and url != ART["url"] and not ART["busy"]:
         import threading
