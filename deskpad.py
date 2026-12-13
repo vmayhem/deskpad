@@ -532,7 +532,7 @@ async def ble_main():
             continue
         disconnected = asyncio.Event()
         try:
-            async with BleakClient(device, disconnected_callback=lambda c: loop.call_soon_threadsafe(disconnected.set)) as client:
+            async with BleakClient(device, timeout=15, disconnected_callback=lambda c: loop.call_soon_threadsafe(disconnected.set)) as client:
                 print(f"  Bluetooth: connected to {device.name or 'phone'} ✔")
                 said_looking = False
 
@@ -543,10 +543,11 @@ async def ble_main():
 
                 await client.start_notify(BLE_COMMAND, on_press)
                 page = base64.b64encode(zlib.compress(render_page().encode("utf-8"), 9)).decode()
-                await send(client, {"type": "page", "z": page})
-                while not disconnected.is_set():
+                await asyncio.wait_for(send(client, {"type": "page", "z": page}), timeout=30)
+                while not disconnected.is_set() and client.is_connected:
                     st = await loop.run_in_executor(None, status)
-                    await send(client, {"type": "status", "status": st})
+                    # A stale link (phone app restarted, out of range) can hang writes: give up and rescan.
+                    await asyncio.wait_for(send(client, {"type": "status", "status": st}), timeout=10)
                     try:
                         await asyncio.wait_for(disconnected.wait(), timeout=3)
                     except asyncio.TimeoutError:
