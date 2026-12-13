@@ -245,6 +245,9 @@ button.live{color:var(--acc);font-weight:600;background:rgba(124,242,154,.12);bo
 button.dead{color:#ff8a8a;font-weight:600;background:rgba(255,107,107,.12);border-color:rgba(255,107,107,.45)}
 button.ok{background:rgba(124,242,154,.22)} button.err{background:rgba(255,107,107,.25)}
 .offline #pad{opacity:.35}
+.offline::after{content:"\25CB  mac offline \00B7  waiting";position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 14px);
+  transform:translateX(-50%);padding:8px 14px;border-radius:99px;white-space:nowrap;font:500 11px var(--mono);letter-spacing:.06em;color:#ffb4b4;
+  background:rgba(255,107,107,.14);border:1px solid rgba(255,107,107,.4);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
 </style></head><body>
 <div class="bg" aria-hidden="true"><i></i><i></i><i></i></div>
 <div id="pad"></div>
