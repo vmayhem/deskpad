@@ -121,6 +121,7 @@ def toggle_dark_mode():
 # Groups become sections on the phone screen.
 
 BUTTONS = [
+    ("love",       "Jurgita",      "heart", "Personal", lambda: send_love()),
     ("shot",       "Capture",      "shot", "System", screenshot),
 ]
 
@@ -151,10 +152,13 @@ PARKED = [
 ]
 
 ACTIONS = {b[0]: b[4] for b in BUTTONS}
+# Buttons that must be pressed and held (~0.8 s) so a stray tap does nothing.
+HOLD_BUTTONS = {"love"}
 # (widget actions are added further down, after the music section)
 
 # Line icons (24×24, stroke). Add your own SVG paths here.
 LINE_ICONS = {
+ "heart": "<path d=\"M12 20.5S3 15 3 9.2C3 6.3 5.2 4 8 4c1.7 0 3.1.9 4 2.2C12.9 4.9 14.3 4 16 4c2.8 0 5 2.3 5 5.2C21 15 12 20.5 12 20.5z\"/>",
  "playf": "<path d=\"M7 4.5v15l12-7.5z\" fill=\"currentColor\"/>",
  "pausef": "<rect x=\"6\" y=\"4.5\" width=\"4\" height=\"15\" rx=\"1\" fill=\"currentColor\"/><rect x=\"14\" y=\"4.5\" width=\"4\" height=\"15\" rx=\"1\" fill=\"currentColor\"/>",
  "mic": "<rect x=\"9\" y=\"2\" width=\"6\" height=\"12\" rx=\"3\"/><path d=\"M5 10a7 7 0 0 0 14 0M12 17v5\"/>",
@@ -189,13 +193,14 @@ LINE_ICONS = {
 CHROME_JXA = r"""
 function run(argv) {
   var js = argv[0];
+  var match = argv[1] || 'music.youtube.com';
   var c = Application('Google Chrome');
   if (!c.running()) return JSON.stringify({error: 'not_running'});
   // One Apple Event for all URLs (fast even with 100+ tabs), then script just the music tab.
   var urls = c.windows.tabs.url();
   for (var i = 0; i < urls.length; i++) {
     for (var j = 0; j < urls[i].length; j++) {
-      if (String(urls[i][j]).indexOf('music.youtube.com') >= 0) {
+      if (String(urls[i][j]).indexOf(match) >= 0) {
         var t = c.windows[i].tabs[j];
         try { return t.execute({javascript: js}) || ''; }
         catch (e) {
@@ -276,9 +281,9 @@ YTM_BUTTONS = r"""(() => {
 })()"""
 
 
-def chrome_js(js):
+def chrome_js(js, match="music.youtube.com"):
     try:
-        r = subprocess.run(["osascript", "-l", "JavaScript", "-e", CHROME_JXA, js],
+        r = subprocess.run(["osascript", "-l", "JavaScript", "-e", CHROME_JXA, js, match],
                            capture_output=True, text=True, timeout=10)
         if r.returncode != 0 and r.stderr.strip():
             print("  music: chrome script error: " + r.stderr.strip().splitlines()[-1])
@@ -425,6 +430,98 @@ def set_volume(v):
         osa("set volume output muted false")
 
 
+# ---------------------------------------------------------------- message to Jurgita (Messenger in Chrome)
+# Paste the conversation link from Chrome, e.g. https://www.facebook.com/messages/t/1234567890
+MESSENGER_THREAD = ""
+LOVE_MESSAGE = "Aš tave labai myliu!"
+LOVE_MIN_GAP = 30  # seconds between sends, so a double press can't send twice
+_love = {"last": 0}
+
+CHROME_OPEN_TAB = r"""
+function run(argv) {
+  var url = argv[0], id = argv[1];
+  var c = Application('Google Chrome');
+  c.activate();
+  var urls = c.windows.tabs.url();
+  for (var i = 0; i < urls.length; i++)
+    for (var j = 0; j < urls[i].length; j++)
+      if (String(urls[i][j]).indexOf('/t/' + id) >= 0) {
+        c.windows[i].activeTabIndex = j + 1; c.windows[i].index = 1; return 'found';
+      }
+  // Open it in a normal browser window (not the YouTube Music app window).
+  for (var k = 0; k < urls.length; k++)
+    if (urls[k].length && String(urls[k][0]).indexOf('music.youtube.com') < 0) {
+      c.windows[k].tabs.push(c.Tab({url: url})); c.windows[k].index = 1; return 'opened';
+    }
+  var w = c.Window().make(); w.tabs[0].url = url; return 'opened';
+}
+"""
+
+MSG_TYPE = r"""(() => {
+  const box = document.querySelector('[role="textbox"][contenteditable="true"]');
+  if (!box) return 'wait';
+  if ((box.innerText || '').trim() && (box.innerText || '').indexOf(%s) < 0) return 'draft';
+  if (!(box.innerText || '').trim()) { box.focus(); document.execCommand('insertText', false, %s); }
+  return (box.innerText || '').indexOf(%s) >= 0 ? 'typed' : 'wait';
+})()"""
+
+MSG_SEND = r"""(() => {
+  const b = Array.from(document.querySelectorAll('[aria-label]')).find(e =>
+    /(press enter to send|^send$|siųs)/i.test((e.getAttribute('aria-label') || '').trim()));
+  if (b) { b.click(); return 'button'; }
+  const box = document.querySelector('[role="textbox"][contenteditable="true"]');
+  if (!box) return 'nobox';
+  box.focus();
+  box.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true}));
+  return 'enter';
+})()"""
+
+MSG_CHECK = r"""(() => {
+  const box = document.querySelector('[role="textbox"][contenteditable="true"]');
+  return box && !(box.innerText || '').trim() ? 'empty' : 'still';
+})()"""
+
+
+def send_love():
+    if not MESSENGER_THREAD:
+        print("  ! set MESSENGER_THREAD in deskpad.py to the conversation link")
+        raise RuntimeError("no conversation set")
+    if time.time() - _love["last"] < LOVE_MIN_GAP:
+        print(f"  love: skipped, sent {int(time.time() - _love['last'])} s ago")
+        return
+    thread_id = MESSENGER_THREAD.rstrip("/").split("/")[-1]
+    front = osa('tell application "System Events" to get name of first application process whose frontmost is true')
+    r = subprocess.run(["osascript", "-l", "JavaScript", "-e", CHROME_OPEN_TAB, MESSENGER_THREAD, thread_id],
+                       capture_output=True, text=True, timeout=15)
+    print(f"  love: conversation {r.stdout.strip() or r.stderr.strip()[-80:]}")
+    q = json.dumps(LOVE_MESSAGE)
+    match = "/t/" + thread_id
+    state = "wait"
+    for _ in range(20):  # up to ~10 s for the page to load
+        state = chrome_js(MSG_TYPE % (q, q, q), match)
+        if state in ("typed", "draft"):
+            break
+        time.sleep(0.5)
+    try:
+        if state == "draft":
+            print("  ! love: there is an unsent draft in that chat; not touching it")
+            raise RuntimeError("draft in the way")
+        if state != "typed":
+            print(f"  ! love: couldn't type the message ({state[:80]})")
+            raise RuntimeError("couldn't type")
+        time.sleep(0.4)
+        how = chrome_js(MSG_SEND, match)
+        time.sleep(0.8)
+        ok = chrome_js(MSG_CHECK, match) == "empty"
+        print(f"  love: {'sent ♥' if ok else 'pressed send, but the text is still there'} (via {how})")
+        if not ok:
+            raise RuntimeError("not sent")
+        _love["last"] = time.time()
+    finally:
+        if front and front != "Google Chrome":
+            osa(f'tell application "{front}" to activate')
+
+
 # Actions used by the widgets (music, volume bar), not shown as grid buttons.
 WIDGET_ACTIONS = {
     "vol_set": set_volume,
@@ -544,6 +641,11 @@ button.ok{background:rgba(124,242,154,.22)} button.err{background:rgba(255,107,1
 .v-knob{position:absolute;top:6px;width:14px;height:14px;margin-left:-7px;border-radius:7px;background:#eef0f4;box-shadow:0 0 0 3px rgba(124,242,154,.25)}
 .vbar.muted .v-fill{background:rgba(255,255,255,.3);box-shadow:none}
 .v-num{width:26px;text-align:center;flex-shrink:0;font:500 11px var(--mono);color:rgba(255,255,255,.6)}
+button.hold{position:relative;overflow:hidden;color:#ffb3c7}
+button.hold .sub{font:500 10px var(--mono);color:rgba(255,255,255,.5);letter-spacing:.04em}
+button.hold::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:0;background:#ff7aa2;box-shadow:0 0 10px rgba(255,122,162,.7)}
+button.hold.holding::after{width:100%;transition:width .8s linear}
+button.hold.holding{background:rgba(255,122,162,.14)}
 /* Landscape (phone on its side): 3 × 3 tiles; music sits in the top-left cell, buttons fill the rest */
 @media (orientation: landscape){
   #pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto repeat(3,minmax(0,1fr));
@@ -700,7 +802,17 @@ for (const g of groups) {
     const el = document.createElement("button");
     el.id = "b_" + b.id;
     el.innerHTML = svg(b.icon) + `<span class="l">${b.label}</span>`;
-    el.addEventListener("click", () => fire(b.id, el));
+    if (b.hold) {
+      el.classList.add("hold");
+      el.insertAdjacentHTML("beforeend", '<span class="sub">hold to send</span>');
+      let t = null;
+      const stop = () => { clearTimeout(t); t = null; el.classList.remove("holding"); };
+      el.addEventListener("pointerdown", () => { stop(); el.classList.add("holding"); t = setTimeout(() => { stop(); fire(b.id, el); }, 800); });
+      for (const ev of ["pointerup", "pointerleave", "pointercancel"]) el.addEventListener(ev, stop);
+      el.addEventListener("contextmenu", e => e.preventDefault());
+    } else {
+      el.addEventListener("click", () => fire(b.id, el));
+    }
     grid.appendChild(el);
   }
 }
@@ -767,7 +879,7 @@ if (BRIDGE) {
 
 
 def render_page():
-    meta = [{"id": b[0], "label": b[1], "icon": b[2], "group": b[3]} for b in BUTTONS]
+    meta = [{"id": b[0], "label": b[1], "icon": b[2], "group": b[3], "hold": b[0] in HOLD_BUTTONS} for b in BUTTONS]
     return (PAGE.replace("__BUTTONS__", json.dumps(meta, ensure_ascii=False))
                 .replace("__ICONS__", json.dumps(LINE_ICONS))
                 .replace("__TOKEN__", TOKEN))
