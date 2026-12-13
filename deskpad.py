@@ -183,8 +183,9 @@ function run(argv) {
       if (u.indexOf('music.youtube.com') >= 0) {
         try { return ts[j].execute({javascript: js}) || ''; }
         catch (e) {
-          var m = String(e);
-          return JSON.stringify({error: m.indexOf('JavaScript') >= 0 ? 'js_off' : 'error', detail: m});
+          var m = String(e), title = '';
+          try { title = ts[j].title(); } catch (e2) {}
+          return JSON.stringify({error: m.indexOf('JavaScript') >= 0 ? 'js_off' : 'error', detail: m, tab_title: title});
         }
       }
     }
@@ -320,6 +321,15 @@ def music_state():
         st = json.loads(raw) if raw else {"error": "error"}
     except ValueError:
         st = {"error": "error"}
+    if st.get("error") == "js_off":
+        # Fallback: Chrome won't run scripts, but the tab title still names the song.
+        t = (st.get("tab_title") or "").strip()
+        for suffix in (" - YouTube Music", " – YouTube Music"):
+            if t.endswith(suffix):
+                t = t[: -len(suffix)]
+        if t and t != "YouTube Music":
+            st = {"title": t, "artist": "", "album": "", "art": "", "playing": True, "pos": 0, "dur": 0,
+                  "limited": True}
     url = st.get("art")
     if url and url != ART["url"] and not ART["busy"]:
         import threading
@@ -504,7 +514,8 @@ function applyMusic(m, artData) {
     M.playing = false; M.pos = 0; M.dur = 0;
   } else {
     a.classList.remove("hint");
-    t.textContent = m.title; a.textContent = [m.artist, m.album].filter(Boolean).join(" · ").toLowerCase();
+    t.textContent = m.title;
+    a.textContent = m.limited ? "basic mode · chrome blocks scripting" : [m.artist, m.album].filter(Boolean).join(" · ").toLowerCase();
     M.playing = !!m.playing; M.pos = m.pos || 0; M.dur = isFinite(m.dur) ? m.dur : 0;
   }
   M.at = Date.now();
@@ -896,6 +907,12 @@ def music_test():
               '(every process whose name contains "YouTube")') or "(none)")
     print("\n4) What the widget gets:")
     print(json.dumps(music_state(), indent=1))
+    print("\n5) Sending the play/pause media key now (music should start or stop)…")
+    try:
+        media_key(16)
+        print("   sent. Did the music react? If not, Terminal needs Accessibility permission.")
+    except Exception as e:
+        print("   failed:", e)
 
 
 def ensure_bluetooth_env():
