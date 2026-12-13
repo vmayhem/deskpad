@@ -193,7 +193,15 @@ function run(argv) {
 }
 """
 
-YTM_READ = r"""(() => {
+YTM_HOOK = r"""
+  if (navigator.mediaSession && !window.__dpHooked) {
+    window.__dpHooked = true; window.__dp = window.__dp || {};
+    const orig = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession);
+    navigator.mediaSession.setActionHandler = function (action, handler) { window.__dp[action] = handler; return orig(action, handler); };
+  }
+"""
+
+YTM_READ = r"""(() => {""" + YTM_HOOK + r"""
   const v = document.querySelector('video');
   const m = navigator.mediaSession && navigator.mediaSession.metadata;
   const art = m && m.artwork && m.artwork.length ? m.artwork[m.artwork.length - 1].src : '';
@@ -220,19 +228,19 @@ YTM_ACTION = r"""(() => {
     return 'missing';
   }
   const next = act === 'next';
-  // Candidates: anything button-like labelled next/previous (or with the old class names).
+  const h = (window.__dp || {})[next ? 'nexttrack' : 'previoustrack'];
+  if (typeof h === 'function') { h({action: next ? 'nexttrack' : 'previoustrack'}); return 'ok:media-session'; }
+  // A visible next/previous button near the bottom of the window (the player controls).
   const words = next ? ['next', 'skip'] : ['previous', 'prev', 'back'];
   const cands = all.filter(el => (/button/i.test(el.tagName) || el.getAttribute && el.getAttribute('role') === 'button') &&
       (has(el, next ? 'next-button' : 'previous-button') || words.some(w => label(el).startsWith(w))))
     .map(el => ({el: el, r: el.getBoundingClientRect()}))
-    .filter(c => c.r.width > 0 && c.r.height > 0);
-  // The playback controls sit at the bottom of the window; carousel arrows sit higher up.
+    .filter(c => c.r.width > 0 && c.r.top >= 0 && c.r.bottom <= window.innerHeight && c.r.top > window.innerHeight * 0.6);
   cands.sort((a, b) => b.r.bottom - a.r.bottom);
-  const b = cands.length ? cands[0].el : null;
-  if (b) {
-    b.click();
-    return 'ok:button ' + b.tagName.toLowerCase() + ' "' + label(b) + '" at y=' + Math.round(cands[0].r.bottom) +
-      ' of ' + window.innerHeight + ' (' + cands.length + ' candidates)';
+  if (cands.length) { cands[0].el.click(); return 'ok:button "' + label(cands[0].el) + '"'; }
+  if (v && v.duration) {
+    if (next) { v.currentTime = Math.max(0, v.duration - 0.3); if (v.paused) v.play(); return 'ok:seek-to-end'; }
+    v.currentTime = 0; return 'ok:restart';
   }
   // YouTube Music keyboard shortcuts: J = next, K = previous.
   const key = next ? 'j' : 'k';
