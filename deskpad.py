@@ -480,40 +480,37 @@ button.live{color:var(--acc);font-weight:600;background:rgba(124,242,154,.12);bo
   box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 0 28px rgba(124,242,154,.22)}
 button.dead{color:#ff8a8a;font-weight:600;background:rgba(255,107,107,.12);border-color:rgba(255,107,107,.45)}
 button.ok{background:rgba(124,242,154,.22)} button.err{background:rgba(255,107,107,.25)}
-.music{position:relative;margin-top:10px;padding:12px 14px 14px;border-radius:20px;display:flex;flex-direction:column;gap:10px;
+.music{position:relative;margin-top:10px;padding:8px 10px;border-radius:16px;display:flex;flex-direction:column;justify-content:space-between;gap:6px;min-height:0;
   background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);
   -webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 10px 30px rgba(0,0,0,.35)}
-.music h2{margin:0}
-.m-top{display:flex;gap:12px;align-items:center;min-width:0}
-.m-art{width:84px;height:84px;flex-shrink:0;border-radius:12px;background:rgba(255,255,255,.08) center/cover no-repeat;
-  border:1px solid rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.4)}
-.m-art svg{width:30px;height:30px}
+.m-top{display:flex;gap:9px;align-items:center;min-width:0}
+.m-art{width:36px;height:36px;flex-shrink:0;border-radius:8px;background:rgba(255,255,255,.08) center/cover no-repeat;
+  border:1px solid rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.45)}
+.m-art svg{width:16px;height:16px}
 .m-art.has svg{display:none}
-.m-txt{min-width:0;display:flex;flex-direction:column;gap:5px}
-.m-title{font:600 16px/1.25 var(--sans);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.m-artist{font:500 11px/1.4 var(--mono);color:rgba(255,255,255,.6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.m-artist.hint{white-space:normal;color:#ffb4b4}
-.m-bar{height:4px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden}
-.m-fill{height:100%;width:0;background:var(--acc);border-radius:2px;box-shadow:0 0 12px rgba(124,242,154,.6)}
-.m-times{display:flex;justify-content:space-between;margin-top:5px;font:500 11px var(--mono);color:rgba(255,255,255,.55)}
-.m-ctl{display:flex;justify-content:center;align-items:center;gap:18px}
-.m-ctl button{height:48px;width:48px;border-radius:24px;gap:0}
-.m-ctl button.big{height:60px;width:60px;border-radius:30px;color:var(--acc);background:rgba(124,242,154,.12);border-color:rgba(124,242,154,.45);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 0 24px rgba(124,242,154,.2)}
-.m-ctl button.big svg{width:24px;height:24px}
-/* Landscape (phone on its side): one column per group, tiles fill the screen */
+.m-txt{min-width:0;display:flex;flex-direction:column;gap:2px}
+.m-title{font:600 13px/1.2 var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m-artist{font:500 11px/1.3 var(--mono);color:rgba(255,255,255,.6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m-artist.hint{white-space:normal;color:#ffb4b4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.m-bar{height:3px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden}
+.m-fill{height:100%;width:0;background:var(--acc);border-radius:2px;box-shadow:0 0 10px rgba(124,242,154,.6)}
+.m-times{display:none}
+.m-ctl{display:flex;justify-content:center;align-items:center;gap:12px}
+.m-ctl button{height:30px;width:30px;border-radius:15px;gap:0}
+.m-ctl button svg{width:15px;height:15px}
+.m-ctl button.big{height:34px;width:34px;border-radius:17px;color:var(--acc);background:rgba(124,242,154,.12);border-color:rgba(124,242,154,.45);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 0 18px rgba(124,242,154,.2)}
+.m-ctl button.big svg{width:16px;height:16px}
+/* Landscape (phone on its side): 3 × 3 tiles; music sits in the top-left cell, buttons fill the rest */
 @media (orientation: landscape){
-  #pad{display:grid;grid-template-columns:repeat(var(--groups,4),minmax(0,1fr));gap:12px;height:100vh;
-    padding:calc(env(safe-area-inset-top) + 8px) 12px 12px}
-  .grp{display:flex;flex-direction:column;min-height:0}
-  .music{grid-column:span 2;margin-top:0;justify-content:space-between}
-  .m-art{width:96px;height:96px}
-  h2{margin:2px 4px 8px}
-  .grid,.grid.c4{grid-template-columns:repeat(var(--cols,2),minmax(0,1fr));grid-template-rows:repeat(var(--rows,3),minmax(0,1fr));
-    grid-auto-flow:column;flex:1;min-height:0}
-  button{height:auto;min-height:0;gap:8px;font-size:13px}
-  button svg{width:26px;height:26px}
+  #pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));
+    grid-auto-rows:minmax(0,1fr);gap:10px;height:100vh;padding:calc(env(safe-area-inset-top) + 10px) 10px 10px}
+  .grp,.grp .grid{display:contents}
+  .grp h2{display:none}
+  .music{margin-top:0}
+  button{height:auto;min-height:0;gap:6px;font-size:12px}
+  button svg{width:22px;height:22px}
 }
 .offline #pad{opacity:.35}
 .offline::after{content:"\25CB  mac offline \00B7  waiting";position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 14px);
@@ -540,8 +537,7 @@ for (const b of BUTTONS) {
 // ---- music widget
 const music = document.createElement("section");
 music.className = "music";
-music.innerHTML = `<h2><span>// now playing</span><span>yt music</span></h2>
-  <div class="m-top"><div class="m-art" id="m_art">${svg("music")}</div>
+music.innerHTML = `<div class="m-top"><div class="m-art" id="m_art">${svg("music")}</div>
     <div class="m-txt"><div class="m-title" id="m_title">Nothing playing</div><div class="m-artist" id="m_artist">press play to open youtube music</div></div></div>
   <div><div class="m-bar"><div class="m-fill" id="m_fill"></div></div>
     <div class="m-times"><span id="m_pos">0:00</span><span id="m_dur">0:00</span></div></div>
