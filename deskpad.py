@@ -422,6 +422,7 @@ button.ok{background:rgba(124,242,154,.22)} button.err{background:rgba(255,107,1
 .m-txt{min-width:0;display:flex;flex-direction:column;gap:5px}
 .m-title{font:600 16px/1.25 var(--sans);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .m-artist{font:500 11px/1.4 var(--mono);color:rgba(255,255,255,.6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m-artist.hint{white-space:normal;color:#ffb4b4}
 .m-bar{height:4px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden}
 .m-fill{height:100%;width:0;background:var(--acc);border-radius:2px;box-shadow:0 0 12px rgba(124,242,154,.6)}
 .m-times{display:flex;justify-content:space-between;margin-top:5px;font:500 11px var(--mono);color:rgba(255,255,255,.55)}
@@ -492,14 +493,17 @@ function drawMusic() {
   document.getElementById("m_toggle").innerHTML = svg(M.playing ? "pausef" : "playf");
 }
 const HINTS = {not_running: "press play to open youtube music", no_tab: "press play to open youtube music",
-  js_off: "chrome › view › developer › allow javascript from apple events", error: "can't read chrome"};
+  js_off: "in chrome: view › developer › allow javascript from apple events", error: "can't read chrome"};
 function applyMusic(m, artData) {
   if (!m) return;
   const t = document.getElementById("m_title"), a = document.getElementById("m_artist"), art = document.getElementById("m_art");
   if (m.error || !m.title) {
-    t.textContent = "Nothing playing"; a.textContent = HINTS[m.error] || HINTS.no_tab;
+    t.textContent = m.error === "js_off" ? "Needs one Chrome setting" : "Nothing playing";
+    a.textContent = HINTS[m.error] || HINTS.no_tab;
+    a.classList.toggle("hint", m.error === "js_off");
     M.playing = false; M.pos = 0; M.dur = 0;
   } else {
+    a.classList.remove("hint");
     t.textContent = m.title; a.textContent = [m.artist, m.album].filter(Boolean).join(" · ").toLowerCase();
     M.playing = !!m.playing; M.pos = m.pos || 0; M.dur = isFinite(m.dur) ? m.dur : 0;
   }
