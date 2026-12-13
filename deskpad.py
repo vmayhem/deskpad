@@ -434,7 +434,32 @@ def set_volume(v):
 # Leave empty: the first press learns the open chat and saves it in ~/.deskpad.json (not in git).
 # To change it later, delete ~/.deskpad.json (or set a link here).
 MESSENGER_THREAD = ""
-LOVE_MESSAGE = "Aš tave labai myliu!"
+# Each tap sends one of these at random (no repeats until all have been used).
+LOVE_QUOTES = [
+    "The course of true love never did run smooth. — Shakespeare",
+    "Love looks not with the eyes, but with the mind. — Shakespeare",
+    "Love all, trust a few, do wrong to none. — Shakespeare",
+    "Whatever our souls are made of, his and mine are the same. — Emily Brontë",
+    "If I loved you less, I might be able to talk about it more. — Jane Austen",
+    "You must allow me to tell you how ardently I admire and love you. — Jane Austen",
+    "How do I love thee? Let me count the ways. — Elizabeth Barrett Browning",
+    "Grow old along with me! The best is yet to be. — Robert Browning",
+    "We loved with a love that was more than love. — Edgar Allan Poe",
+    "Each time you happen to me all over again. — Edith Wharton",
+    "There is no remedy for love but to love more. — Henry David Thoreau",
+    "Love is composed of a single soul inhabiting two bodies. — Aristotle",
+    "Love conquers all. — Virgil",
+    "I am my beloved's and my beloved is mine. — Song of Songs 6:3",
+    "Love is patient, love is kind. — 1 Corinthians 13:4",
+]
+_quote_bag = []
+
+
+def next_love_message():
+    import random
+    if not _quote_bag:
+        _quote_bag.extend(random.sample(LOVE_QUOTES, len(LOVE_QUOTES)))
+    return _quote_bag.pop()
 import threading as _th
 _love = {"last": 0, "waiting": 0, "front": None}
 _love_send_lock = _th.Lock()   # one message at a time; rapid taps queue up
@@ -558,7 +583,7 @@ def send_love():
         _love["waiting"] += 1
     try:
         with _love_send_lock:
-            _send_love_once(thread)
+            _send_love_once(thread, next_love_message())
     finally:
         with _love_count_lock:
             _love["waiting"] -= 1
@@ -568,13 +593,13 @@ def send_love():
             osa(f'tell application "{front}" to activate')
 
 
-def _send_love_once(thread):
+def _send_love_once(thread, message):
     thread_id = thread.rstrip("/").split("/")[-1]
     r = subprocess.run(["osascript", "-l", "JavaScript", "-e", CHROME_OPEN_TAB, thread, thread_id],
                        capture_output=True, text=True, timeout=15)
     if r.stdout.strip() != "found":
         print(f"  love: conversation {r.stdout.strip() or r.stderr.strip()[-80:]}")
-    q = json.dumps(LOVE_MESSAGE)
+    q = json.dumps(message)
     match = "/t/" + thread_id
     state = "wait"
     t0 = time.time()
@@ -595,7 +620,7 @@ def _send_love_once(thread):
         time.sleep(0.2)
         if chrome_js(MSG_CHECK, match) == "empty":
             _love["last"] = time.time()
-            print(f"  love: sent ♥ (via {how})")
+            print(f"  love: sent ♥ \"{message}\" (via {how})")
             return
     print("  ! love: pressed send, but the text is still there")
     raise RuntimeError("not sent")
