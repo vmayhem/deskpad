@@ -99,43 +99,69 @@ def toggle_dark_mode():
 
 
 # ---------------------------------------------------------------- buttons
-# Each button: (id, label, emoji, group, action). Edit freely.
+# Each button: (id, label, icon, group, action). Edit freely.
+# icon = a name from LINE_ICONS below.
 # Groups become sections on the phone screen.
 
 BUTTONS = [
     # Calls
-    ("mic",        "Mic",          "🎙️", "Calls",  toggle_mic),
-    ("zoom_mute",  "Zoom mute",    "🔇", "Calls",  lambda: (osa('tell application "zoom.us" to activate'),
+    ("mic",        "Mic",          "mic", "Calls",  toggle_mic),
+    ("zoom_mute",  "Zoom",         "micoff", "Calls",  lambda: (osa('tell application "zoom.us" to activate'),
                                                           keystroke("a", "command", "shift"))),
-    ("meet_mute",  "Meet mute",    "🟢", "Calls",  lambda: keystroke("d", "command")),
-    ("cam_meet",   "Meet camera",  "📷", "Calls",  lambda: keystroke("e", "command")),
+    ("meet_mute",  "Meet",         "micoff", "Calls",  lambda: keystroke("d", "command")),
+    ("cam_meet",   "Camera",       "video", "Calls",  lambda: keystroke("e", "command")),
 
     # Audio
-    ("prev",       "Prev",         "⏮️", "Audio",  lambda: media("previous track")),
-    ("play",       "Play/Pause",   "⏯️", "Audio",  lambda: media("playpause")),
-    ("next",       "Next",         "⏭️", "Audio",  lambda: media("next track")),
-    ("vol_down",   "Vol −",        "🔉", "Audio",  lambda: change_volume(-10)),
-    ("mute",       "Mute",         "🔈", "Audio",  toggle_mute),
-    ("vol_up",     "Vol +",        "🔊", "Audio",  lambda: change_volume(+10)),
+    ("prev",       "Prev",         "prev", "Audio",  lambda: media("previous track")),
+    ("play",       "Play/Pause",   "play", "Audio",  lambda: media("playpause")),
+    ("next",       "Next",         "next", "Audio",  lambda: media("next track")),
+    ("vol_down",   "Vol −",        "vdown", "Audio",  lambda: change_volume(-10)),
+    ("mute",       "Mute",         "vmute", "Audio",  toggle_mute),
+    ("vol_up",     "Vol +",        "vup", "Audio",  lambda: change_volume(+10)),
 
     # Apps
-    ("slack",      "Slack",        "💬", "Apps",   lambda: sh("open -a Slack")),
-    ("chrome",     "Chrome",       "🌐", "Apps",   lambda: sh("open -a 'Google Chrome'")),
-    ("claude",     "Claude",       "✳️", "Apps",   lambda: sh("open -a Claude")),
-    ("terminal",   "Terminal",     "⌨️", "Apps",   lambda: sh("open -a Terminal")),
-    ("calendar",   "Calendar",     "📅", "Apps",   lambda: sh("open -a Calendar")),
-    ("spotify",    "Spotify",      "🎵", "Apps",   lambda: sh("open -a Spotify")),
+    ("slack",      "Slack",        "chat", "Apps",   lambda: sh("open -a Slack")),
+    ("chrome",     "Chrome",       "globe", "Apps",   lambda: sh("open -a 'Google Chrome'")),
+    ("claude",     "Claude",       "spark", "Apps",   lambda: sh("open -a Claude")),
+    ("terminal",   "Terminal",     "term", "Apps",   lambda: sh("open -a Terminal")),
+    ("calendar",   "Calendar",     "cal", "Apps",   lambda: sh("open -a Calendar")),
+    ("spotify",    "Spotify",      "music", "Apps",   lambda: sh("open -a Spotify")),
 
     # System
-    ("mission",    "Mission Ctrl", "🪟", "System", lambda: sh("open -a 'Mission Control'")),
-    ("left",       "Space ←",      "◀️", "System", lambda: keycode(123, "control")),
-    ("right",      "Space →",      "▶️", "System", lambda: keycode(124, "control")),
-    ("shot",       "Screenshot",   "📸", "System", lambda: sh("screencapture -x ~/Desktop/DeskPad-$(date +%H%M%S).png")),
-    ("dark",       "Dark mode",    "🌗", "System", toggle_dark_mode),
-    ("lock",       "Lock",         "🔒", "System", lambda: keystroke("q", "control", "command")),
+    ("mission",    "Spaces",       "grid", "System", lambda: sh("open -a 'Mission Control'")),
+    ("left",       "Left",         "left", "System", lambda: keycode(123, "control")),
+    ("right",      "Right",        "right", "System", lambda: keycode(124, "control")),
+    ("shot",       "Capture",      "shot", "System", lambda: sh("screencapture -x ~/Desktop/DeskPad-$(date +%H%M%S).png")),
+    ("dark",       "Theme",        "dark", "System", toggle_dark_mode),
+    ("lock",       "Lock",         "lock", "System", lambda: keystroke("q", "control", "command")),
 ]
 
 ACTIONS = {b[0]: b[4] for b in BUTTONS}
+
+# Line icons (24×24, stroke). Add your own SVG paths here.
+LINE_ICONS = {
+ "mic": "<rect x=\"9\" y=\"2\" width=\"6\" height=\"12\" rx=\"3\"/><path d=\"M5 10a7 7 0 0 0 14 0M12 17v5\"/>",
+ "micoff": "<rect x=\"9\" y=\"2\" width=\"6\" height=\"12\" rx=\"3\"/><path d=\"M5 10a7 7 0 0 0 14 0M12 17v5M3 3l18 18\"/>",
+ "video": "<rect x=\"2\" y=\"6\" width=\"14\" height=\"12\" rx=\"2\"/><path d=\"M16 10l6-3v10l-6-3\"/>",
+ "prev": "<path d=\"M19 5L9 12l10 7V5zM5 5v14\"/>",
+ "play": "<path d=\"M5 5v14l8-7zM16 5v14M20 5v14\"/>",
+ "next": "<path d=\"M5 5l10 7-10 7V5zM19 5v14\"/>",
+ "vdown": "<path d=\"M11 5L6 9H3v6h3l5 4z\"/><path d=\"M15.5 9.5a3.5 3.5 0 0 1 0 5\"/>",
+ "vmute": "<path d=\"M11 5L6 9H3v6h3l5 4z\"/><path d=\"M16 9l5 6M21 9l-5 6\"/>",
+ "vup": "<path d=\"M11 5L6 9H3v6h3l5 4z\"/><path d=\"M15.5 9.5a3.5 3.5 0 0 1 0 5M18.5 6.5a8 8 0 0 1 0 11\"/>",
+ "chat": "<path d=\"M21 12a8 8 0 0 1-11.8 7L4 20l1.2-4.6A8 8 0 1 1 21 12z\"/>",
+ "globe": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18\"/>",
+ "spark": "<path d=\"M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4\"/>",
+ "term": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M7 9l3 3-3 3M13 15h4\"/>",
+ "cal": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M3 10h18M8 3v4M16 3v4\"/>",
+ "music": "<path d=\"M9 18V5l11-2v13\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/><circle cx=\"17\" cy=\"16\" r=\"3\"/>",
+ "grid": "<rect x=\"3\" y=\"3\" width=\"8\" height=\"8\" rx=\"1.5\"/><rect x=\"13\" y=\"3\" width=\"8\" height=\"8\" rx=\"1.5\"/><rect x=\"3\" y=\"13\" width=\"8\" height=\"8\" rx=\"1.5\"/><rect x=\"13\" y=\"13\" width=\"8\" height=\"8\" rx=\"1.5\"/>",
+ "left": "<path d=\"M15 6l-6 6 6 6\"/>",
+ "right": "<path d=\"M9 6l6 6-6 6\"/>",
+ "shot": "<path d=\"M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>",
+ "dark": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 3a9 9 0 0 0 0 18z\" fill=\"currentColor\"/>",
+ "lock": "<rect x=\"4\" y=\"11\" width=\"16\" height=\"10\" rx=\"2\"/><path d=\"M8 11V7a4 4 0 0 1 8 0v4\"/>"
+}
 
 
 # ---------------------------------------------------------------- status
@@ -185,48 +211,72 @@ PAGE = r"""<!DOCTYPE html>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="DeskPad">
-<meta name="theme-color" content="#0b0c0f">
+<meta name="theme-color" content="#05060a">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.json?t=__TOKEN__">
 <link rel="icon" href="/icon-192.png">
 <title>DeskPad</title>
 <style>
-:root{--bg:#0b0c0f;--card:#17191f;--card2:#1f222a;--fg:#eef0f4;--mut:#8a90a0;--acc:#7cf29a;--warn:#ff6b6b}
+@font-face{font-family:"Space Grotesk";font-weight:500;src:url(/fonts/space-grotesk-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Space Grotesk";font-weight:600;src:url(/fonts/space-grotesk-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"JetBrains Mono";font-weight:500;src:url(/fonts/jetbrains-mono-latin-500-normal.woff2) format("woff2")}
+:root{--fg:#eef0f4;--acc:#7cf29a;--warn:#ff6b6b;--mono:"JetBrains Mono",ui-monospace,monospace;--sans:"Space Grotesk",system-ui,sans-serif}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
-html,body{margin:0;background:var(--bg);color:var(--fg);font:15px -apple-system,system-ui,sans-serif;height:100%}
-body{padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 12px);overflow-y:auto}
-h2:first-child{margin-top:4px}
-h2{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);margin:16px 6px 8px;font-weight:600}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-button{background:var(--card);color:var(--fg);border:0;border-radius:18px;aspect-ratio:1.15;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
-  font:500 13px -apple-system,system-ui,sans-serif;min-height:88px;transition:transform .08s,background .15s}
-button .e{font-size:30px;line-height:1}
-button:active{transform:scale(.94);background:var(--card2)}
-button.ok{background:#123d22} button.err{background:#3d1414}
-button.live{box-shadow:inset 0 0 0 2px var(--acc)}
-button.dead{box-shadow:inset 0 0 0 2px var(--warn)}
-.foot{color:var(--mut);font-size:11px;text-align:center;margin-top:18px}
+html,body{margin:0;background:#05060a;color:var(--fg);font:500 15px var(--sans);min-height:100%}
+.bg{position:fixed;inset:0;overflow:hidden;pointer-events:none;
+  background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:24px 24px}
+.bg i{position:absolute;border-radius:50%;filter:blur(24px)}
+.bg i:nth-child(1){width:300px;height:300px;left:-110px;top:-70px;background:radial-gradient(circle,rgba(109,93,252,.6),rgba(109,93,252,0) 70%)}
+.bg i:nth-child(2){width:320px;height:320px;right:-140px;top:250px;background:radial-gradient(circle,rgba(34,211,238,.42),rgba(34,211,238,0) 70%)}
+.bg i:nth-child(3){width:220px;height:220px;left:-40px;bottom:-60px;background:radial-gradient(circle,rgba(124,242,154,.28),rgba(124,242,154,0) 70%)}
+#pad{position:relative;padding:calc(env(safe-area-inset-top) + 4px) 12px calc(env(safe-area-inset-bottom) + 12px);transition:opacity .3s}
+h2{margin:14px 4px 7px;display:flex;justify-content:space-between;font:500 11px var(--mono);letter-spacing:.08em;text-transform:lowercase;color:rgba(255,255,255,.55)}
+.grid{display:grid;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.grid.c4{grid-template-columns:repeat(4,minmax(0,1fr))}
+button{height:60px;border-radius:16px;color:var(--fg);padding:0;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font:500 11px var(--sans);
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);
+  -webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 10px 30px rgba(0,0,0,.35);transition:transform .08s,background .15s}
+button svg{width:20px;height:20px}
+button:active{transform:scale(.96);background:rgba(255,255,255,.14)}
+button.live{color:var(--acc);font-weight:600;background:rgba(124,242,154,.12);border-color:rgba(124,242,154,.45);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 0 28px rgba(124,242,154,.22)}
+button.dead{color:#ff8a8a;font-weight:600;background:rgba(255,107,107,.12);border-color:rgba(255,107,107,.45)}
+button.ok{background:rgba(124,242,154,.22)} button.err{background:rgba(255,107,107,.25)}
 .offline #pad{opacity:.35}
 </style></head><body>
+<div class="bg" aria-hidden="true"><i></i><i></i><i></i></div>
 <div id="pad"></div>
-<div class="foot" id="foot"></div>
 <script>
 const TOKEN = new URLSearchParams(location.search).get("t") || "";
 const BUTTONS = __BUTTONS__;
+const ICONS = __ICONS__;
 const pad = document.getElementById("pad");
-let group = null, grid = null;
+function svg(name) {
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || "") + '</svg>';
+}
+const groups = [];
 for (const b of BUTTONS) {
-  if (b.group !== group) {
-    group = b.group;
-    const h = document.createElement("h2"); h.textContent = group; pad.appendChild(h);
-    grid = document.createElement("div"); grid.className = "grid"; pad.appendChild(grid);
+  let g = groups.find(x => x.name === b.group);
+  if (!g) { g = {name: b.group, items: []}; groups.push(g); }
+  g.items.push(b);
+}
+for (const g of groups) {
+  const h = document.createElement("h2");
+  h.innerHTML = `<span>// ${g.name}</span><span>${String(g.items.length).padStart(2, "0")}</span>`;
+  pad.appendChild(h);
+  const grid = document.createElement("div");
+  grid.className = "grid" + (g.items.length === 4 ? " c4" : "");
+  pad.appendChild(grid);
+  for (const b of g.items) {
+    const el = document.createElement("button");
+    el.id = "b_" + b.id;
+    el.innerHTML = svg(b.icon) + `<span class="l">${b.label}</span>`;
+    el.addEventListener("click", () => fire(b.id, el));
+    grid.appendChild(el);
   }
-  const el = document.createElement("button");
-  el.id = "b_" + b.id;
-  el.innerHTML = `<span class="e">${b.emoji}</span><span>${b.label}</span>`;
-  el.addEventListener("click", () => fire(b.id, el));
-  grid.appendChild(el);
 }
 // Two transports: the Android app (Bluetooth bridge) or plain HTTP (USB / Wi-Fi).
 const BRIDGE = window.DeskPad || null;
@@ -248,9 +298,12 @@ function flash(el, cls) { el.classList.add(cls); setTimeout(() => el.classList.r
 function apply(s) {
   if (!s) { document.body.classList.add("offline"); return; }
   document.body.classList.remove("offline");
-  document.getElementById("foot").textContent = s.front_app ? "Front app: " + s.front_app : "";
   const mic = document.getElementById("b_mic");
-  if (mic) { mic.classList.toggle("live", s.mic_on); mic.classList.toggle("dead", !s.mic_on); }
+  if (mic) {
+    mic.classList.toggle("live", !!s.mic_on); mic.classList.toggle("dead", !s.mic_on);
+    mic.querySelector(".l").textContent = s.mic_on ? "Mic live" : "Mic off";
+    mic.querySelector("svg").innerHTML = ICONS[s.mic_on ? "mic" : "micoff"];
+  }
 }
 window.onDeskpadStatus = apply;
 
@@ -282,8 +335,9 @@ if (BRIDGE) {
 
 
 def render_page():
-    meta = [{"id": b[0], "label": b[1], "emoji": b[2], "group": b[3]} for b in BUTTONS]
+    meta = [{"id": b[0], "label": b[1], "icon": b[2], "group": b[3]} for b in BUTTONS]
     return (PAGE.replace("__BUTTONS__", json.dumps(meta, ensure_ascii=False))
+                .replace("__ICONS__", json.dumps(LINE_ICONS))
                 .replace("__TOKEN__", TOKEN))
 
 
@@ -328,8 +382,8 @@ def manifest():
         "scope": "/",
         "display": "fullscreen",
         "orientation": "portrait",
-        "background_color": "#0b0c0f",
-        "theme_color": "#0b0c0f",
+        "background_color": "#05060a",
+        "theme_color": "#05060a",
         "icons": [
             {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
             {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"},
@@ -373,6 +427,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
+        if path.startswith("/fonts/") and path.endswith(".woff2"):
+            f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts", os.path.basename(path))
+            if os.path.isfile(f):
+                with open(f, "rb") as fh:
+                    return self._send(200, fh.read(), "font/woff2")
+            return self._send(404, "{}")
         if path in ("/icon-192.png", "/icon-512.png"):
             return self._send(200, icon(192 if "192" in path else 512), "image/png")
         if not self._authed():

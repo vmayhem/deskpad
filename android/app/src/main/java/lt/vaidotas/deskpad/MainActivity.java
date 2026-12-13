@@ -28,7 +28,9 @@ import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
 
 import org.json.JSONObject;
 
@@ -91,6 +93,22 @@ public class MainActivity extends Activity {
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
         web.addJavascriptInterface(new Bridge(), "DeskPad");
+        // Serve bundled fonts (assets/fonts) for https://deskpad.local/fonts/... — works offline.
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
+                String prefix = "https://deskpad.local/fonts/";
+                if (url != null && url.startsWith(prefix)) {
+                    String name = url.substring(prefix.length());
+                    if (name.matches("[A-Za-z0-9._-]+\\.woff2")) {
+                        try {
+                            return new WebResourceResponse("font/woff2", null, getAssets().open("fonts/" + name));
+                        } catch (Exception ignored) { }
+                    }
+                }
+                return super.shouldInterceptRequest(view, url);
+            }
+        });
         setContentView(web);
         hideSystemUi();
 
