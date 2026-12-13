@@ -431,7 +431,8 @@ def set_volume(v):
 
 
 # ---------------------------------------------------------------- message to Jurgita (Messenger in Chrome)
-# Paste the conversation link from Chrome, e.g. https://www.facebook.com/messages/t/1234567890
+# Leave empty: the first press learns the open chat and saves it in ~/.deskpad.json (not in git).
+# To change it later, delete ~/.deskpad.json (or set a link here).
 MESSENGER_THREAD = ""
 LOVE_MESSAGE = "Aš tave labai myliu!"
 LOVE_MIN_GAP = 30  # seconds between sends, so a double press can't send twice
@@ -482,16 +483,54 @@ MSG_CHECK = r"""(() => {
 })()"""
 
 
+LOCAL_CONFIG = os.path.expanduser("~/.deskpad.json")  # per-Mac settings, never committed
+
+
+def local_config():
+    try:
+        return json.load(open(LOCAL_CONFIG))
+    except Exception:
+        return {}
+
+
+def save_local_config(**kw):
+    cfg = local_config()
+    cfg.update(kw)
+    with open(LOCAL_CONFIG, "w") as f:
+        json.dump(cfg, f, indent=1)
+    os.chmod(LOCAL_CONFIG, 0o600)
+
+
+def love_thread():
+    """The conversation link: deskpad.py setting, else ~/.deskpad.json, else learn it from the
+    Messenger chat that is open in Chrome's front window right now."""
+    if MESSENGER_THREAD:
+        return MESSENGER_THREAD
+    url = local_config().get("messenger_thread")
+    if url:
+        return url
+    r = subprocess.run(["osascript", "-l", "JavaScript", "-e",
+                        "var c=Application('Google Chrome'); c.running() ? c.windows[0].activeTab.url() : ''"],
+                       capture_output=True, text=True, timeout=10)
+    cur = r.stdout.strip()
+    if "/t/" in cur and ("messenger.com" in cur or "facebook.com/messages" in cur):
+        url = cur.split("?")[0].split("#")[0].rstrip("/")
+        save_local_config(messenger_thread=url)
+        print(f"  love: remembered this conversation: {url}")
+        return url
+    print("  ! love: open the chat with Jurgita in Chrome (facebook.com/messages or messenger.com), "
+          "keep it as the front tab, and hold the button again: DeskPad will remember it.")
+    raise RuntimeError("no conversation set")
+
+
 def send_love():
-    if not MESSENGER_THREAD:
-        print("  ! set MESSENGER_THREAD in deskpad.py to the conversation link")
-        raise RuntimeError("no conversation set")
+    thread = love_thread()
     if time.time() - _love["last"] < LOVE_MIN_GAP:
         print(f"  love: skipped, sent {int(time.time() - _love['last'])} s ago")
         return
-    thread_id = MESSENGER_THREAD.rstrip("/").split("/")[-1]
+    thread_id = thread.rstrip("/").split("/")[-1]
     front = osa('tell application "System Events" to get name of first application process whose frontmost is true')
-    r = subprocess.run(["osascript", "-l", "JavaScript", "-e", CHROME_OPEN_TAB, MESSENGER_THREAD, thread_id],
+    r = subprocess.run(["osascript", "-l", "JavaScript", "-e", CHROME_OPEN_TAB, thread, thread_id],
                        capture_output=True, text=True, timeout=15)
     print(f"  love: conversation {r.stdout.strip() or r.stderr.strip()[-80:]}")
     q = json.dumps(LOVE_MESSAGE)
