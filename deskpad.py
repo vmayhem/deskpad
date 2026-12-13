@@ -104,34 +104,31 @@ def toggle_dark_mode():
 # Groups become sections on the phone screen.
 
 BUTTONS = [
-    # Calls
+    ("prev",       "Prev",         "prev", "Audio",  lambda: media("previous track")),
+    ("vol_down",   "Vol −",        "vdown", "Audio",  lambda: change_volume(-10)),
+    ("vol_up",     "Vol +",        "vup", "Audio",  lambda: change_volume(+10)),
+    ("shot",       "Capture",      "shot", "System", lambda: sh("screencapture -x ~/Desktop/DeskPad-$(date +%H%M%S).png")),
+]
+
+# Parked buttons: move a line back into BUTTONS to bring it back.
+PARKED = [
     ("mic",        "Mic",          "mic", "Calls",  toggle_mic),
     ("zoom_mute",  "Zoom",         "micoff", "Calls",  lambda: (osa('tell application "zoom.us" to activate'),
                                                           keystroke("a", "command", "shift"))),
     ("meet_mute",  "Meet",         "micoff", "Calls",  lambda: keystroke("d", "command")),
     ("cam_meet",   "Camera",       "video", "Calls",  lambda: keystroke("e", "command")),
-
-    # Audio
-    ("prev",       "Prev",         "prev", "Audio",  lambda: media("previous track")),
     ("play",       "Play/Pause",   "play", "Audio",  lambda: media("playpause")),
     ("next",       "Next",         "next", "Audio",  lambda: media("next track")),
-    ("vol_down",   "Vol −",        "vdown", "Audio",  lambda: change_volume(-10)),
     ("mute",       "Mute",         "vmute", "Audio",  toggle_mute),
-    ("vol_up",     "Vol +",        "vup", "Audio",  lambda: change_volume(+10)),
-
-    # Apps
     ("slack",      "Slack",        "chat", "Apps",   lambda: sh("open -a Slack")),
     ("chrome",     "Chrome",       "globe", "Apps",   lambda: sh("open -a 'Google Chrome'")),
     ("claude",     "Claude",       "spark", "Apps",   lambda: sh("open -a Claude")),
     ("terminal",   "Terminal",     "term", "Apps",   lambda: sh("open -a Terminal")),
     ("calendar",   "Calendar",     "cal", "Apps",   lambda: sh("open -a Calendar")),
     ("spotify",    "Spotify",      "music", "Apps",   lambda: sh("open -a Spotify")),
-
-    # System
     ("mission",    "Spaces",       "grid", "System", lambda: sh("open -a 'Mission Control'")),
     ("left",       "Left",         "left", "System", lambda: keycode(123, "control")),
     ("right",      "Right",        "right", "System", lambda: keycode(124, "control")),
-    ("shot",       "Capture",      "shot", "System", lambda: sh("screencapture -x ~/Desktop/DeskPad-$(date +%H%M%S).png")),
     ("dark",       "Theme",        "dark", "System", toggle_dark_mode),
     ("lock",       "Lock",         "lock", "System", lambda: keystroke("q", "control", "command")),
 ]
@@ -246,14 +243,14 @@ button.dead{color:#ff8a8a;font-weight:600;background:rgba(255,107,107,.12);borde
 button.ok{background:rgba(124,242,154,.22)} button.err{background:rgba(255,107,107,.25)}
 /* Landscape (phone on its side): one column per group, tiles fill the screen */
 @media (orientation: landscape){
-  #pad{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;height:100vh;
+  #pad{display:grid;grid-template-columns:repeat(var(--groups,4),minmax(0,1fr));gap:12px;height:100vh;
     padding:calc(env(safe-area-inset-top) + 8px) 12px 12px}
   .grp{display:flex;flex-direction:column;min-height:0}
   h2{margin:2px 4px 8px}
-  .grid,.grid.c4{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;flex:1;min-height:0}
-  button{height:auto;min-height:0}
-  .grid:not(.c4){grid-template-rows:repeat(3,minmax(0,1fr));grid-auto-flow:column}
-  .grid.c4>button:first-child,.grid.c4>button:last-child{grid-column:span 2}
+  .grid,.grid.c4{grid-template-columns:repeat(var(--cols,2),minmax(0,1fr));grid-template-rows:repeat(var(--rows,3),minmax(0,1fr));
+    grid-auto-flow:column;flex:1;min-height:0}
+  button{height:auto;min-height:0;gap:8px;font-size:13px}
+  button svg{width:26px;height:26px}
 }
 .offline #pad{opacity:.35}
 .offline::after{content:"\25CB  mac offline \00B7  waiting";position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 14px);
@@ -277,6 +274,7 @@ for (const b of BUTTONS) {
   if (!g) { g = {name: b.group, items: []}; groups.push(g); }
   g.items.push(b);
 }
+pad.style.setProperty("--groups", groups.length);
 for (const g of groups) {
   const box = document.createElement("section");
   box.className = "grp";
@@ -287,6 +285,9 @@ for (const g of groups) {
   const grid = document.createElement("div");
   grid.className = "grid" + (g.items.length === 4 ? " c4" : "");
   box.appendChild(grid);
+  const cols = g.items.length <= 3 ? 1 : 2;  // landscape: 1 column for small groups
+  grid.style.setProperty("--cols", cols);
+  grid.style.setProperty("--rows", Math.ceil(g.items.length / cols));
   for (const b of g.items) {
     const el = document.createElement("button");
     el.id = "b_" + b.id;
