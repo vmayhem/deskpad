@@ -509,17 +509,40 @@ def love_thread():
     url = local_config().get("messenger_thread")
     if url:
         return url
+    import re
     r = subprocess.run(["osascript", "-l", "JavaScript", "-e",
-                        "var c=Application('Google Chrome'); c.running() ? c.windows[0].activeTab.url() : ''"],
+                        "var c=Application('Google Chrome'); c.running() ? JSON.stringify({all: c.windows.tabs.url(), "
+                        "active: c.windows.activeTab.url()}) : '{}'"],
                        capture_output=True, text=True, timeout=10)
-    cur = r.stdout.strip()
-    if "/t/" in cur and ("messenger.com" in cur or "facebook.com/messages" in cur):
-        url = cur.split("?")[0].split("#")[0].rstrip("/")
-        save_local_config(messenger_thread=url)
-        print(f"  love: remembered this conversation: {url}")
-        return url
-    print("  ! love: open the chat with Jurgita in Chrome (facebook.com/messages or messenger.com), "
-          "keep it as the front tab, and hold the button again: DeskPad will remember it.")
+    try:
+        data = json.loads(r.stdout.strip() or "{}")
+    except ValueError:
+        data = {}
+    pat = re.compile(r"https://(www\.)?(messenger\.com/(e2ee/)?t/|facebook\.com/messages/(e2ee/)?t/)[^/?#]+")
+    def threads(urls):
+        out = []
+        for u in urls:
+            m = pat.match(str(u))
+            if m and m.group(0) not in out:
+                out.append(m.group(0))
+        return out
+    open_chats = threads(u for w in data.get("all", []) for u in w)
+    active_chats = threads(data.get("active", []))
+    pick = active_chats[0] if len(active_chats) == 1 else (open_chats[0] if len(open_chats) == 1 else None)
+    if pick:
+        save_local_config(messenger_thread=pick)
+        print(f"  love: remembered this conversation: {pick}")
+        return pick
+    if open_chats:
+        print("  ! love: several Messenger chats are open; close all except Jurgita's and hold again:")
+        for u in open_chats:
+            print("      " + u)
+    else:
+        print("  ! love: no Messenger chat is open in Chrome. Open the chat with Jurgita "
+              "(facebook.com/messages or messenger.com) and hold the button again.")
+        msgs = [u for w in data.get("all", []) for u in w if "messenger.com" in str(u) or "facebook.com/messages" in str(u)]
+        if msgs:
+            print("      (found these Messenger pages, but none is a conversation: " + ", ".join(msgs[:3]) + ")")
     raise RuntimeError("no conversation set")
 
 
