@@ -878,7 +878,7 @@ button.love.sent .sub{color:#ffb3c7}
 .sb-grid button{height:auto;min-height:60px}
 .sb-grid .em{font-size:24px;line-height:1}
 .sb-grid button.playing{background:rgba(124,242,154,.18);border-color:rgba(124,242,154,.45)}
-@media (orientation: landscape){ .sb-grid{grid-template-columns:repeat(4,minmax(0,1fr))} .sb-grid button{min-height:0} }
+@media (orientation: landscape){ .sb-grid{grid-template-columns:repeat(5,minmax(0,1fr))} .sb-grid button{min-height:0} }
 /* Landscape (phone on its side): 3 × 3 tiles; music sits in the top-left cell, buttons fill the rest */
 @media (orientation: landscape){
   #pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto repeat(3,minmax(0,1fr));
@@ -1018,21 +1018,44 @@ const SB = (() => {
       o.frequency.setValueCurveAtTime(curve, t, 0.85);
     },
   };
-  function play(name) { const c = ctx(); sounds[name](c, c.currentTime + 0.02); }
-  return {play};
+  function synth(name) { const c = ctx(); sounds[name](c, c.currentTime + 0.02); }
+  // Real recordings (bundled in the app / served by the Mac), decoded once and cached.
+  const BUF = {}, LOADING = {};
+  function load(file) {
+    if (BUF[file]) return Promise.resolve(BUF[file]);
+    if (LOADING[file]) return LOADING[file];
+    LOADING[file] = fetch("/sounds/" + file + ".mp3").then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then(ab => new Promise((res, rej) => ctx().decodeAudioData(ab, res, rej)))
+      .then(b => (BUF[file] = b)).catch(e => { delete LOADING[file]; throw e; });
+    return LOADING[file];
+  }
+  function playFile(file, maxLen, fallback) {
+    const c = ctx();
+    load(file).then(b => {
+      const src = c.createBufferSource(); src.buffer = b; src.connect(OUT);
+      src.start(); if (maxLen) src.stop(c.currentTime + maxLen);
+    }).catch(() => { if (fallback && sounds[fallback]) synth(fallback); });
+  }
+  function preload(files) { files.forEach(f => load(f).catch(() => {})); }
+  return {play: synth, playFile, preload};
 })();
 
-const SOUNDS = [["airhorn", "📯", "Airhorn"], ["rimshot", "🥁", "Ba-dum-tss"], ["trombone", "🎺", "Sad trombone"],
-  ["applause", "👏", "Applause"], ["tada", "🎉", "Ta-da"], ["drumroll", "🎊", "Drumroll"], ["laser", "⚡", "Pew pew"],
-  ["boing", "🌀", "Boing"], ["crickets", "🦗", "Crickets"], ["kaching", "💰", "Ka-ching"], ["wrong", "❌", "Wrong"],
-  ["whoopee", "💨", "Whoopee"]];
+// [file, emoji, label, generated fallback, max seconds]
+const SOUNDS = [
+  ["rimshot", "🥁", "Ba-dum-tss", "rimshot"], ["trombone", "🎺", "Sad trombone", "trombone"], ["laugh", "😂", "Laugh"],
+  ["applause", "👏", "Applause", "applause"], ["tada", "🎉", "Ta-da", "tada"], ["partyhorn", "🥳", "Party horn"],
+  ["boing", "🌀", "Boing", "boing"], ["honk", "🤡", "Honk"], ["fart", "💨", "Fart", "whoopee"],
+  ["kiss", "😘", "Kiss"], ["kaching", "💰", "Ka-ching", "kaching"], ["crickets", "🦗", "Crickets", "crickets", 4],
+  ["wrong", "❌", "Wrong", "wrong"], ["falling", "📉", "Falling"], ["boom", "💥", "Boom", "drumroll"],
+];
 const sb = document.createElement("div");
 sb.className = "sb";
 sb.innerHTML = `<div class="sb-head"><span>// soundboard · plays on this phone</span><button id="sb_close" aria-label="Close soundboard">✕ close</button></div>
-  <div class="sb-grid">${SOUNDS.map(([id, em, l]) => `<button data-s="${id}"><span class="em">${em}</span><span>${l}</span></button>`).join("")}</div>`;
+  <div class="sb-grid">${SOUNDS.map(([id, em, l], i) => `<button data-i="${i}"><span class="em">${em}</span><span>${l}</span></button>`).join("")}</div>`;
 document.body.appendChild(sb);
-sb.querySelectorAll("[data-s]").forEach(el => el.addEventListener("click", () => {
-  try { SB.play(el.dataset.s); } catch (e) {}
+sb.querySelectorAll("[data-i]").forEach(el => el.addEventListener("click", () => {
+  const [file, , , fallback, maxLen] = SOUNDS[+el.dataset.i];
+  try { SB.playFile(file, maxLen, fallback); } catch (e) {}
   el.classList.add("playing"); setTimeout(() => el.classList.remove("playing"), 400);
 }));
 document.getElementById("sb_close").addEventListener("click", () => sb.classList.remove("open"));
@@ -1161,7 +1184,7 @@ for (const g of groups) {
     el.id = "b_" + b.id;
     el.innerHTML = svg(b.icon) + `<span class="l">${b.label}</span>`;
     if (b.id === "soundboard") {
-      el.addEventListener("click", () => sb.classList.add("open"));
+      el.addEventListener("click", () => { sb.classList.add("open"); SB.preload(SOUNDS.map(x => x[0])); });
       grid.appendChild(el);
       continue;
     }
@@ -1345,6 +1368,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
+        if path.startswith("/sounds/") and path.endswith(".mp3"):
+            f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sounds", os.path.basename(path))
+            if os.path.isfile(f):
+                with open(f, "rb") as fh:
+                    return self._send(200, fh.read(), "audio/mpeg")
+            return self._send(404, "{}")
         if path.startswith("/fonts/") and path.endswith(".woff2"):
             f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts", os.path.basename(path))
             if os.path.isfile(f):
@@ -1609,6 +1638,16 @@ def main():
         print("\n  adb not found: install with  brew install android-platform-tools")
     print("  Ctrl+C to stop.\n")
     watch_and_restart()
+    def _sounds():
+        try:
+            here = os.path.dirname(os.path.abspath(__file__))
+            sys.path.insert(0, os.path.join(here, "tools"))
+            import sounds as _snd
+            _snd.fetch(os.path.join(here, "sounds"), verbose=True)
+        except Exception as e:
+            print(f"  sounds: {e}")
+    import threading as _t
+    _t.Thread(target=_sounds, daemon=True).start()
     if os.path.isdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".git")):
         print("  Auto-update is on: pulls from GitHub every 10 s; the phone refreshes by itself.\n")
     else:

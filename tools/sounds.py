@@ -29,7 +29,7 @@ MIXKIT = [
     ("honk.mp3", "Clown horn at circus", FUNNY),
     ("falling.mp3", "Cartoon falling whistle", FUNNY),
     ("wrong.mp3", "Funny fail low tone", FUNNY),
-    ("kiss.mp3", "Quick funny kiss", FUNNY2),
+    ("kiss.mp3", "Cartoon friendly kiss", FUNNY),
     ("tada.mp3", "Trumpet fanfare", UNDU),
     ("crickets.mp3", "Crickets and insects in the wild ambience", UNDU),
     ("partyhorn.mp3", "Happy party horn sound", PARTY),
