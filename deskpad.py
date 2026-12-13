@@ -231,6 +231,10 @@ def music_control(selector, key):
         media_key(key)
 
 
+# The YouTube Music web app installed from Chrome (Dock). Its window is a Chrome window,
+# so the same scripting reads and controls it.
+MUSIC_APP = "YouTube Music"
+
 # What "play" starts when nothing is loaded: your Liked music on YouTube Music.
 # Swap in any YouTube Music playlist/mix link you prefer.
 MUSIC_START_URL = "https://music.youtube.com/watch?list=LM"
@@ -268,9 +272,11 @@ def music_toggle():
         st = {"error": "error"}
     err = st.get("error")
     if err in ("not_running", "no_tab"):
-        # Nothing open: open YouTube Music and start playing.
-        sh(f'open -a "Google Chrome" "{MUSIC_START_URL}"')
-        _ensure_playing()
+        # Nothing open: launch the YouTube Music app (or a Chrome tab if it isn't installed).
+        r = subprocess.run(["open", "-a", MUSIC_APP], capture_output=True)
+        if r.returncode != 0:
+            sh(f'open -a "Google Chrome" "{MUSIC_START_URL}"')
+        _ensure_playing(tries=16)
     elif err:
         media_key(16)  # can't script the tab: use the play/pause media key
     elif not st.get("title"):
@@ -460,7 +466,7 @@ const music = document.createElement("section");
 music.className = "music";
 music.innerHTML = `<h2><span>// now playing</span><span>yt music</span></h2>
   <div class="m-top"><div class="m-art" id="m_art">${svg("music")}</div>
-    <div class="m-txt"><div class="m-title" id="m_title">Nothing playing</div><div class="m-artist" id="m_artist">open music.youtube.com in chrome</div></div></div>
+    <div class="m-txt"><div class="m-title" id="m_title">Nothing playing</div><div class="m-artist" id="m_artist">press play to open youtube music</div></div></div>
   <div><div class="m-bar"><div class="m-fill" id="m_fill"></div></div>
     <div class="m-times"><span id="m_pos">0:00</span><span id="m_dur">0:00</span></div></div>
   <div class="m-ctl">
@@ -481,7 +487,7 @@ function drawMusic() {
   document.getElementById("m_dur").textContent = fmt(M.dur);
   document.getElementById("m_toggle").innerHTML = svg(M.playing ? "pausef" : "playf");
 }
-const HINTS = {not_running: "chrome is not running", no_tab: "open music.youtube.com in chrome",
+const HINTS = {not_running: "press play to open youtube music", no_tab: "press play to open youtube music",
   js_off: "chrome › view › developer › allow javascript from apple events", error: "can't read chrome"};
 function applyMusic(m, artData) {
   if (!m) return;
