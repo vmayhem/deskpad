@@ -621,6 +621,7 @@ def status():
         "volume": int(vol) if vol.isdigit() else None,
         "muted": osa("output muted of (get volume settings)") == "true",
         "music": music_state(),
+        "love_ago": int(time.time() - _love["last"]) if _love["last"] else None,
         "boot": BOOT_ID,
     }
 
@@ -708,6 +709,8 @@ button.hold .sub{font:500 10px var(--mono);color:rgba(255,255,255,.5);letter-spa
 button.hold::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:0;background:#ff7aa2;box-shadow:0 0 10px rgba(255,122,162,.7)}
 button.hold.holding::after{width:100%;transition:width .8s linear}
 button.hold.holding{background:rgba(255,122,162,.14)}
+button.hold.sent{border-color:rgba(255,122,162,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 0 22px rgba(255,122,162,.2)}
+button.hold.sent .sub{color:#ffb3c7}
 /* Landscape (phone on its side): 3 × 3 tiles; music sits in the top-left cell, buttons fill the rest */
 @media (orientation: landscape){
   #pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto repeat(3,minmax(0,1fr));
@@ -904,6 +907,13 @@ function apply(s) {
   document.body.classList.remove("offline");
   applyMusic(s.music, s.art);
   applyVol(s);
+  const love = document.querySelector("#b_love .sub");
+  if (love) {
+    const ago = s.love_ago;
+    const fresh = ago != null && ago < 120;
+    love.textContent = fresh ? (ago < 60 ? `sent ♥ ${ago}s ago` : "sent ♥ 1 min ago") : "hold to send";
+    document.getElementById("b_love").classList.toggle("sent", fresh);
+  }
   const mic = document.getElementById("b_mic");
   if (mic) {
     mic.classList.toggle("live", !!s.mic_on); mic.classList.toggle("dead", !s.mic_on);
