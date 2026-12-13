@@ -6,3 +6,16 @@ android/build/
 android/app/build/
 android/local.properties
 .venv/
+# Mixkit soundboard sounds are downloaded at build/run time (tools/sounds.py), not committed
+sounds/rimshot.mp3
+sounds/trombone.mp3
+sounds/laugh.mp3
+sounds/fart.mp3
+sounds/boing.mp3
+sounds/honk.mp3
+sounds/falling.mp3
+sounds/wrong.mp3
+sounds/kiss.mp3
+sounds/tada.mp3
+sounds/crickets.mp3
+sounds/partyhorn.mp3

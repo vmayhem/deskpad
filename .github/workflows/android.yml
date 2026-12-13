@@ -2,7 +2,7 @@ name: Android app
 
 on:
   push:
-    paths: ["android/**", ".github/workflows/android.yml"]
+    paths: ["android/**", "sounds/**", "tools/sounds.py", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 permissions:
@@ -20,6 +20,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
+      - name: Bundle soundboard sounds
+        run: |
+          mkdir -p android/app/src/main/assets/sounds
+          cp sounds/*.mp3 android/app/src/main/assets/sounds/
+          python3 tools/sounds.py android/app/src/main/assets/sounds || echo "::warning::some Mixkit sounds missing"
+          ls -la android/app/src/main/assets/sounds
       - name: Build APK
         working-directory: android
         run: gradle assembleDebug --no-daemon --stacktrace

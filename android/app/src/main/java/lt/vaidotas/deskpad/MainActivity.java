@@ -92,18 +92,22 @@ public class MainActivity extends Activity {
         WebSettings ws = web.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
+        ws.setMediaPlaybackRequiresUserGesture(false);
         web.addJavascriptInterface(new Bridge(), "DeskPad");
         // Serve bundled fonts (assets/fonts) for https://deskpad.local/fonts/... — works offline.
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
-                String prefix = "https://deskpad.local/fonts/";
-                if (url != null && url.startsWith(prefix)) {
-                    String name = url.substring(prefix.length());
-                    if (name.matches("[A-Za-z0-9._-]+\\.woff2")) {
-                        try {
-                            return new WebResourceResponse("font/woff2", null, getAssets().open("fonts/" + name));
-                        } catch (Exception ignored) { }
+                String[][] dirs = {{"fonts", "woff2", "font/woff2"}, {"sounds", "mp3", "audio/mpeg"}};
+                for (String[] d : dirs) {
+                    String prefix = "https://deskpad.local/" + d[0] + "/";
+                    if (url != null && url.startsWith(prefix)) {
+                        String name = url.substring(prefix.length());
+                        if (name.matches("[A-Za-z0-9._-]+\\." + d[1])) {
+                            try {
+                                return new WebResourceResponse(d[2], null, getAssets().open(d[0] + "/" + name));
+                            } catch (Exception ignored) { }
+                        }
                     }
                 }
                 return super.shouldInterceptRequest(view, url);
