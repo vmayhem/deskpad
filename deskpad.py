@@ -545,7 +545,38 @@ def watch_and_restart():
     threading.Thread(target=loop, daemon=True).start()
 
 
+def ensure_bluetooth_env():
+    """Use a private virtualenv (./.venv) with bleak, creating it on first run.
+    Homebrew's Python refuses global pip installs, so this keeps everything self-contained."""
+    if sys.platform != "darwin":
+        return
+    try:
+        import bleak  # noqa: F401
+        return
+    except ImportError:
+        pass
+    here = os.path.dirname(os.path.abspath(__file__))
+    venv = os.path.join(here, ".venv")
+    py = os.path.join(venv, "bin", "python3")
+    if os.path.abspath(sys.executable) == os.path.abspath(py):
+        return  # already in the venv and bleak still missing: give up quietly
+    if not os.path.exists(py):
+        print("  First run: setting up Bluetooth support (about a minute)…")
+        r = subprocess.run([sys.executable, "-m", "venv", venv])
+        if r.returncode != 0:
+            print("  ! Couldn't create the virtual environment; Bluetooth stays off.")
+            return
+    r = subprocess.run([py, "-c", "import bleak"], capture_output=True)
+    if r.returncode != 0:
+        r = subprocess.run([py, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "bleak"])
+        if r.returncode != 0:
+            print("  ! Couldn't install bleak; Bluetooth stays off.")
+            return
+    os.execv(py, [py, os.path.abspath(__file__)] + sys.argv[1:])
+
+
 def main():
+    ensure_bluetooth_env()
     if sys.platform != "darwin":
         print("Note: actions are written for macOS; the page and server will still run.")
     print("\n  DeskPad running.\n")
@@ -569,7 +600,7 @@ def main():
         try:
             import bleak  # noqa: F401
         except ImportError:
-            print("  Bluetooth: off. To enable:  python3 -m pip install --user bleak\n")
+            print("  Bluetooth: off (bleak not available).\n")
             while True:
                 time.sleep(3600)
         import asyncio

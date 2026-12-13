@@ -11,7 +11,7 @@ An old phone (Samsung Galaxy J5) as a button pad for my Mac.
 ## Run on the Mac
 
 ```
-python3 -m pip install --user bleak   # once, for Bluetooth
+# first run sets up .venv with bleak automatically
 cd ~/deskpad && python3 deskpad.py
 ```
 
