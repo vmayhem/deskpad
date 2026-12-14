@@ -551,6 +551,14 @@ FACTS = [
 ]
 
 
+try:  # extra lines live in messages.py (same folder)
+    import messages as _messages
+    LOVE_QUOTES += _messages.LOVE_EXTRA
+    FACTS += _messages.FACTS_EXTRA
+except ImportError:
+    pass
+
+
 def next_message(pool, key):
     """A random line from pool that hasn't been sent yet; a new round starts only when all are used."""
     import random
