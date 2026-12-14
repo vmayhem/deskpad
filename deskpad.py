@@ -761,6 +761,11 @@ def pop_generated(kind):
 
 def start_generator():
     import threading
+    # Off unless explicitly enabled in ~/.deskpad.json ("generator": "claude-cli"), so a work
+    # Claude account on this Mac is never used for personal messages by accident.
+    if local_config().get("generator") != "claude-cli":
+        print("  messages: using the built-in lists (Claude generation is off)")
+        return
     if not claude_cli():
         print("  messages: Claude Code CLI not found, using the built-in lists")
         return
