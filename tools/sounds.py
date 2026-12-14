@@ -105,36 +105,78 @@ RANDOM_PAGES = [f"https://mixkit.co/free-sound-effects/{c}/" for c in (
 RANDOM_MAX_KB, RANDOM_MIN_KB = 110, 5   # ~1–7 s clips
 
 
-def fetch_random(dest, count=RANDOM_COUNT, verbose=True):
+def fetch_pool(dest, prefix, pages, count, per_page=None, max_kb=RANDOM_MAX_KB, label="", verbose=True):
+    """Download `count` random short clips from `pages` as <prefix>01.mp3 …; at most `per_page`
+    from any one page, so the pool stays varied."""
     import random
     os.makedirs(dest, exist_ok=True)
-    have = [f for f in os.listdir(dest) if re.fullmatch(r"rnd\d\d\.mp3", f)]
-    if len(have) >= count:
-        return len(have)
-    ids = set()
-    for page in RANDOM_PAGES:
+    pat = re.compile(re.escape(prefix) + r"\d\d\.mp3")
+    if len([f for f in os.listdir(dest) if pat.fullmatch(f)]) >= count:
+        return count
+    buckets = []
+    for page in pages:
         try:
-            ids.update(SFX_ID.findall(get(page).decode("utf-8", "ignore")))
+            ids = list(dict.fromkeys(SFX_ID.findall(get(page).decode("utf-8", "ignore"))))
         except Exception:
-            pass
-    ids = list(ids)
-    random.shuffle(ids)
-    n = 0
-    for sid in ids:
-        if n >= count:
+            continue
+        random.shuffle(ids)
+        buckets.append(ids)
+    # round-robin across pages for variety
+    order, seen = [], set()
+    rounds = 0
+    while any(buckets) and (per_page is None or rounds < per_page * 3):
+        rounds += 1
+        for bkt in buckets:
+            if bkt:
+                sid = bkt.pop()
+                if sid not in seen:
+                    seen.add(sid)
+                    order.append(sid)
+    taken = 0
+    for sid in order:
+        if taken >= count:
             break
         try:
             data = get(f"https://assets.mixkit.co/active_storage/sfx/{sid}/{sid}-preview.mp3", timeout=15)
         except Exception:
             continue
-        if not (RANDOM_MIN_KB * 1024 <= len(data) <= RANDOM_MAX_KB * 1024):
+        if not (RANDOM_MIN_KB * 1024 <= len(data) <= max_kb * 1024):
             continue
-        n += 1
-        with open(os.path.join(dest, f"rnd{n:02d}.mp3"), "wb") as f:
+        taken += 1
+        with open(os.path.join(dest, f"{prefix}{taken:02d}.mp3"), "wb") as f:
             f.write(data)
     if verbose:
-        print(f"  sounds: surprise pool {n}/{count} (picked from {len(ids)} sounds)")
-    return n
+        print(f"  sounds: {label or prefix} pool {taken}/{count} (from {len(order)} candidates on {len(buckets)} pages)")
+    return taken
+
+
+def fetch_random(dest, count=RANDOM_COUNT, verbose=True):
+    return fetch_pool(dest, "rnd", RANDOM_PAGES, count, label="surprise", verbose=verbose)
+
+
+# ---------------------------------------------------------------- "Animals" pool
+ANIMAL_COUNT = 80
+ANIMAL_PAGES = [f"https://mixkit.co/free-sound-effects/{c}/" for c in (
+    "animals", "dog", "cat", "birds", "bird", "cow", "farm", "horse", "sheep", "goat", "pig", "chicken",
+    "rooster", "duck", "frog", "wolf", "lion", "monkey", "elephant", "owl", "insect", "bee", "crow",
+    "seagull", "dolphin", "whale", "bear", "tiger", "parrot", "donkey", "zoo", "jungle")]
+
+
+def fetch_animals(dest, count=ANIMAL_COUNT, verbose=True):
+    # max 4 per category page so it's not all dogs; clips up to ~9 s
+    return fetch_pool(dest, "ani", ANIMAL_PAGES, count, per_page=4, max_kb=140, label="animals", verbose=verbose)
+
+
+# ---------------------------------------------------------------- "Awkward" pool
+AWKWARD_COUNT = 60
+AWKWARD_PAGES = [f"https://mixkit.co/free-sound-effects/{c}/" for c in (
+    "crickets", "cricket", "cough", "throat", "gulp", "burp", "fail", "lose", "game-over", "wrong",
+    "error", "sad", "trombone", "record", "scratch", "clock", "tick", "wind", "squeak", "creak",
+    "awkward", "silence", "sigh", "yawn", "hiccup", "sneeze", "slurp", "oops")]
+
+
+def fetch_awkward(dest, count=AWKWARD_COUNT, verbose=True):
+    return fetch_pool(dest, "awk", AWKWARD_PAGES, count, per_page=4, max_kb=110, label="awkward", verbose=verbose)
 
 
 if __name__ == "__main__":
@@ -142,4 +184,6 @@ if __name__ == "__main__":
     n, miss = fetch(dest)
     print(f"{n}/{len(MIXKIT)} Mixkit sounds ready")
     fetch_random(dest)
+    fetch_animals(dest)
+    fetch_awkward(dest)
     sys.exit(1 if miss else 0)
