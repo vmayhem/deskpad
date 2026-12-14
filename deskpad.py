@@ -230,8 +230,31 @@ YTM_READ = r"""(() => {""" + YTM_HOOK + r"""
   const v = document.querySelector('video');
   const m = navigator.mediaSession && navigator.mediaSession.metadata;
   const art = m && m.artwork && m.artwork.length ? m.artwork[m.artwork.length - 1].src : '';
+  const secs = t => t.split(':').reduce((a, x) => a * 60 + (+x), 0);
+  let pos = null, dur = null, src = 'video';
+  // 1) The "0:12 / 3:41" time display (matches what YouTube Music shows; the <video> clock can run
+  //    on across tracks). Searched inside shadow roots too.
+  const els = [];
+  (function walk(r) { for (const e of r.querySelectorAll('*')) { els.push(e); if (e.shadowRoot) walk(e.shadowRoot); } })(document);
+  for (const e of els) {
+    if (e.children.length > 3) continue;
+    const t = (e.textContent || '').trim();
+    const mm = /^(\d{1,2}(?::\d{2}){1,2})\s*\/\s*(\d{1,2}(?::\d{2}){1,2})$/.exec(t);
+    if (mm) { pos = secs(mm[1]); dur = secs(mm[2]); src = 'time-text'; break; }
+  }
+  // 2) A progress slider with values in seconds.
+  if (dur === null) {
+    for (const e of els) {
+      if (e.getAttribute && e.getAttribute('role') === 'slider') {
+        const max = +e.getAttribute('aria-valuemax'), now = +e.getAttribute('aria-valuenow');
+        if (max > 5 && max < 7200 && now >= 0 && now <= max) { pos = now; dur = max; src = 'slider'; break; }
+      }
+    }
+  }
+  // 3) The <video> element.
+  if (dur === null && v) { pos = v.currentTime || 0; dur = v.duration || 0; }
   return JSON.stringify({title: m ? m.title : '', artist: m ? m.artist : '', album: m ? m.album : '', art: art,
-    playing: v ? !v.paused : false, pos: v ? v.currentTime || 0 : 0, dur: v ? v.duration || 0 : 0});
+    playing: v ? !v.paused : false, pos: pos || 0, dur: dur || 0, src: src});
 })()"""
 
 YTM_ACTION = r"""(() => {
@@ -1339,8 +1362,13 @@ async function fire(id, el) {
 function flash(el, cls) { el.classList.add(cls); setTimeout(() => el.classList.remove(cls), 350); }
 
 // Apply a status update from the Mac; null means the Mac is not connected.
+let offlineTimer = null;
 function apply(s) {
-  if (!s) { document.body.classList.add("offline"); return; }
+  if (!s) {  // link dropped: give it 15 s to come back before dimming (restarts, short Bluetooth blips)
+    if (!offlineTimer) offlineTimer = setTimeout(() => document.body.classList.add("offline"), 15000);
+    return;
+  }
+  clearTimeout(offlineTimer); offlineTimer = null;
   document.body.classList.remove("offline");
   applyMusic(s.music, s.art);
   applyVol(s);
@@ -1584,7 +1612,7 @@ async def ble_main():
         disconnected = asyncio.Event()
         try:
             async with BleakClient(device, timeout=15, disconnected_callback=lambda c: loop.call_soon_threadsafe(disconnected.set)) as client:
-                print(f"  Bluetooth: connected to {device.name or 'phone'} ✔")
+                print(f"{time.strftime('%H:%M:%S')}  Bluetooth: connected to {device.name or 'phone'} ✔")
                 said_looking = False
 
                 def on_press(_char, data):
@@ -1597,7 +1625,10 @@ async def ble_main():
                 await asyncio.wait_for(send(client, {"type": "page", "z": page}), timeout=30)
                 art_sent = None
                 while not disconnected.is_set() and client.is_connected:
+                    t0 = time.time()
                     st = await loop.run_in_executor(None, status)
+                    if time.time() - t0 > 6:
+                        print(f"{time.strftime('%H:%M:%S')}  (slow: reading Mac status took {time.time() - t0:.0f} s)")
                     aid = (st.get("music") or {}).get("art_id")
                     if aid and aid != art_sent and ART["jpeg"] and ART["id"] == aid:
                         st["art"] = "data:image/jpeg;base64," + base64.b64encode(ART["jpeg"]).decode()
@@ -1609,8 +1640,8 @@ async def ble_main():
                     except asyncio.TimeoutError:
                         pass
         except Exception as e:
-            print(f"  Bluetooth: connection dropped ({e.__class__.__name__}). Retrying…")
-        print("  Bluetooth: phone disconnected.")
+            print(f"{time.strftime('%H:%M:%S')}  Bluetooth: connection dropped ({e.__class__.__name__}: {str(e)[:80]}). Retrying…")
+        print(f"{time.strftime('%H:%M:%S')}  Bluetooth: phone disconnected.")
         await asyncio.sleep(2)
 
 
@@ -1737,6 +1768,19 @@ def ensure_bluetooth_env():
     os.execv(py, [py, os.path.abspath(__file__)] + sys.argv[1:])
 
 
+def keep_awake():
+    """Ask macOS not to App-Nap / throttle this process (timers stay on time, Bluetooth stays alive).
+    Doesn't stop the Mac itself from sleeping."""
+    try:
+        from Foundation import NSProcessInfo
+        opts = 0x00FFFFFF & ~(1 << 20)  # NSActivityUserInitiated without "prevent idle system sleep"
+        opts |= 0xFF00000000            # NSActivityLatencyCritical
+        keep_awake.token = NSProcessInfo.processInfo().beginActivityWithOptions_reason_(opts, "DeskPad")
+        return True
+    except Exception:
+        return False
+
+
 def main():
     ensure_bluetooth_env()
     if sys.platform != "darwin":
@@ -1751,6 +1795,8 @@ def main():
         print("\n  adb not found: install with  brew install android-platform-tools")
     print("  Ctrl+C to stop.\n")
     watch_and_restart()
+    if keep_awake():
+        print("  macOS: background throttling off for DeskPad")
     def _sounds():
         try:
             here = os.path.dirname(os.path.abspath(__file__))
