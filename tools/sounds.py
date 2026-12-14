@@ -93,7 +93,53 @@ def fetch(dest, verbose=True):
     return ok, missing
 
 
+# ---------------------------------------------------------------- "Surprise" pool
+# A random mix of short sounds from many Mixkit categories, saved as rnd01.mp3 … rndNN.mp3.
+# No alarms or sirens: surprising, not panic-inducing. Missing categories are simply skipped.
+RANDOM_COUNT = 80
+RANDOM_PAGES = [f"https://mixkit.co/free-sound-effects/{c}/" for c in (
+    "funny", "cartoon", "animals", "dog", "cat", "birds", "cow", "farm", "game", "arcade", "magic",
+    "laugh", "crowd", "human", "voice", "baby", "whistle", "horn", "car", "bell", "drum", "impact",
+    "explosion", "whoosh", "water", "kitchen", "household", "toy", "music", "guitar", "piano",
+    "sci-fi", "robot", "monster", "party", "sport", "cheering", "kids")]
+RANDOM_MAX_KB, RANDOM_MIN_KB = 110, 5   # ~1–7 s clips
+
+
+def fetch_random(dest, count=RANDOM_COUNT, verbose=True):
+    import random
+    os.makedirs(dest, exist_ok=True)
+    have = [f for f in os.listdir(dest) if re.fullmatch(r"rnd\d\d\.mp3", f)]
+    if len(have) >= count:
+        return len(have)
+    ids = set()
+    for page in RANDOM_PAGES:
+        try:
+            ids.update(SFX_ID.findall(get(page).decode("utf-8", "ignore")))
+        except Exception:
+            pass
+    ids = list(ids)
+    random.shuffle(ids)
+    n = 0
+    for sid in ids:
+        if n >= count:
+            break
+        try:
+            data = get(f"https://assets.mixkit.co/active_storage/sfx/{sid}/{sid}-preview.mp3", timeout=15)
+        except Exception:
+            continue
+        if not (RANDOM_MIN_KB * 1024 <= len(data) <= RANDOM_MAX_KB * 1024):
+            continue
+        n += 1
+        with open(os.path.join(dest, f"rnd{n:02d}.mp3"), "wb") as f:
+            f.write(data)
+    if verbose:
+        print(f"  sounds: surprise pool {n}/{count} (picked from {len(ids)} sounds)")
+    return n
+
+
 if __name__ == "__main__":
-    n, miss = fetch(sys.argv[1] if len(sys.argv) > 1 else "sounds")
+    dest = sys.argv[1] if len(sys.argv) > 1 else "sounds"
+    n, miss = fetch(dest)
     print(f"{n}/{len(MIXKIT)} Mixkit sounds ready")
+    fetch_random(dest)
     sys.exit(1 if miss else 0)

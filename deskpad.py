@@ -1014,7 +1014,8 @@ button.love.sent .sub{color:#ffb3c7}
 .sb-grid button{height:auto;min-height:60px}
 .sb-grid .em{font-size:24px;line-height:1}
 .sb-grid button.playing{background:rgba(124,242,154,.18);border-color:rgba(124,242,154,.45)}
-@media (orientation: landscape){ .sb-grid{grid-template-columns:repeat(5,minmax(0,1fr))} .sb-grid button{min-height:0} }
+@media (orientation: landscape){ .sb-grid{grid-template-columns:repeat(4,minmax(0,1fr))} .sb-grid button{min-height:0} }
+.sb-grid button:first-child{color:#ffd48a;border-color:rgba(255,212,138,.4)}
 /* Landscape (phone on its side): 3 × 3 tiles; music sits in the top-left cell, buttons fill the rest */
 @media (orientation: landscape){
   #pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto repeat(3,minmax(0,1fr));
@@ -1173,11 +1174,23 @@ const SB = (() => {
     }).catch(() => { if (fallback && sounds[fallback]) synth(fallback); });
   }
   function preload(files) { files.forEach(f => load(f).catch(() => {})); }
-  return {play: synth, playFile, preload};
+  // Surprise: a random clip from the rnd01…rnd80 pool; tries others if one is missing.
+  function playRandom(count) {
+    const order = Array.from({length: count}, (_, i) => i + 1).sort(() => Math.random() - 0.5).slice(0, 6);
+    const tryNext = () => {
+      if (!order.length) { synth(["boing", "laser", "airhorn", "whoopee"][Math.floor(Math.random() * 4)]); return; }
+      const f = "rnd" + String(order.shift()).padStart(2, "0");
+      load(f).then(b => { const c = ctx(), src = c.createBufferSource(); src.buffer = b; src.connect(OUT);
+        src.start(); src.stop(c.currentTime + 8); }).catch(tryNext);
+    };
+    tryNext();
+  }
+  return {play: synth, playFile, preload, playRandom};
 })();
 
 // [file, emoji, label, generated fallback, max seconds]
 const SOUNDS = [
+  ["surprise", "🎲", "Surprise!"],
   ["rimshot", "🥁", "Ba-dum-tss", "rimshot"], ["trombone", "🎺", "Sad trombone", "trombone"], ["laugh", "😂", "Laugh"],
   ["applause", "👏", "Applause", "applause"], ["tada", "🎉", "Ta-da", "tada"], ["partyhorn", "🥳", "Party horn"],
   ["boing", "🌀", "Boing", "boing"], ["honk", "🤡", "Honk"], ["fart", "💨", "Fart", "whoopee"],
@@ -1191,7 +1204,7 @@ sb.innerHTML = `<div class="sb-head"><span>// soundboard · plays on this phone<
 document.body.appendChild(sb);
 sb.querySelectorAll("[data-i]").forEach(el => el.addEventListener("click", () => {
   const [file, , , fallback, maxLen] = SOUNDS[+el.dataset.i];
-  try { SB.playFile(file, maxLen, fallback); } catch (e) {}
+  try { if (file === "surprise") SB.playRandom(80); else SB.playFile(file, maxLen, fallback); } catch (e) {}
   el.classList.add("playing"); setTimeout(() => el.classList.remove("playing"), 400);
 }));
 document.getElementById("sb_close").addEventListener("click", () => sb.classList.remove("open"));
@@ -1320,7 +1333,7 @@ for (const g of groups) {
     el.id = "b_" + b.id;
     el.innerHTML = svg(b.icon) + `<span class="l">${b.label}</span>`;
     if (b.id === "soundboard") {
-      el.addEventListener("click", () => { sb.classList.add("open"); SB.preload(SOUNDS.map(x => x[0])); });
+      el.addEventListener("click", () => { sb.classList.add("open"); SB.preload(SOUNDS.map(x => x[0]).filter(f => f !== "surprise")); });
       grid.appendChild(el);
       continue;
     }
@@ -1803,6 +1816,7 @@ def main():
             sys.path.insert(0, os.path.join(here, "tools"))
             import sounds as _snd
             _snd.fetch(os.path.join(here, "sounds"), verbose=True)
+            _snd.fetch_random(os.path.join(here, "sounds"), verbose=True)
         except Exception as e:
             print(f"  sounds: {e}")
     import threading as _t
