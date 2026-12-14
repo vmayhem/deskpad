@@ -1177,16 +1177,23 @@ const SB = (() => {
   }
   function preload(files) { files.forEach(f => load(f).catch(() => {})); }
   // Surprise: a random clip from the rnd01…rnd80 pool; tries others if one is missing.
+  // Random clip from a pool numbered <prefix>01…; the pool may be smaller than `count`,
+  // so a missing number lowers the upper bound and we try again.
+  const POOL_MAX = {};
   function playRandom(count, prefix) {
     prefix = prefix || "rnd";
-    const order = Array.from({length: count}, (_, i) => i + 1).sort(() => Math.random() - 0.5).slice(0, 6);
-    const tryNext = () => {
-      if (!order.length) { synth(["boing", "laser", "airhorn", "whoopee"][Math.floor(Math.random() * 4)]); return; }
-      const f = prefix + String(order.shift()).padStart(2, "0");
-      load(f).then(b => { const c = ctx(), src = c.createBufferSource(); src.buffer = b; src.connect(OUT);
-        src.start(); src.stop(c.currentTime + 8); }).catch(tryNext);
+    if (!(prefix in POOL_MAX)) POOL_MAX[prefix] = count;
+    let tries = 8;
+    const attempt = () => {
+      const max = POOL_MAX[prefix];
+      if (max < 1 || tries-- <= 0) { synth(["boing", "laser", "whoopee", "wrong"][Math.floor(Math.random() * 4)]); return; }
+      const i = 1 + Math.floor(Math.random() * max);
+      load(prefix + String(i).padStart(2, "0")).then(b => {
+        const c = ctx(), src = c.createBufferSource(); src.buffer = b; src.connect(OUT);
+        src.start(); src.stop(c.currentTime + 8);
+      }).catch(() => { POOL_MAX[prefix] = Math.min(POOL_MAX[prefix], i - 1); attempt(); });
     };
-    tryNext();
+    attempt();
   }
   return {play: synth, playFile, preload, playRandom};
 })();

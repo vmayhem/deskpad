@@ -105,7 +105,22 @@ RANDOM_PAGES = [f"https://mixkit.co/free-sound-effects/{c}/" for c in (
 RANDOM_MAX_KB, RANDOM_MIN_KB = 110, 5   # ~1–7 s clips
 
 
-def fetch_pool(dest, prefix, pages, count, per_page=None, max_kb=RANDOM_MAX_KB, label="", verbose=True):
+def ids_with_titles(page_html):
+    """[(id, title_text)] — the title is the text just before each sound's player on the page."""
+    import html as H
+    out, seen, last = [], set(), 0
+    for m in SFX_ID.finditer(page_html):
+        sid = m.group(1)
+        if sid not in seen:
+            seen.add(sid)
+            chunk = re.sub(r"<[^>]+>", " ", page_html[max(last, m.start() - 1500):m.start()])
+            out.append((sid, " ".join(H.unescape(chunk).split())[-120:].lower()))
+        last = m.end()
+    return out
+
+
+def fetch_pool(dest, prefix, pages, count, per_page=None, max_kb=RANDOM_MAX_KB, label="", verbose=True,
+               keyword_pages=(), keywords=()):
     """Download `count` random short clips from `pages` as <prefix>01.mp3 …; at most `per_page`
     from any one page, so the pool stays varied."""
     import random
@@ -121,6 +136,16 @@ def fetch_pool(dest, prefix, pages, count, per_page=None, max_kb=RANDOM_MAX_KB, 
             continue
         random.shuffle(ids)
         buckets.append(ids)
+    # broad pages: keep only sounds whose title mentions one of the keywords
+    for page in keyword_pages:
+        try:
+            pairs = ids_with_titles(get(page).decode("utf-8", "ignore"))
+        except Exception:
+            continue
+        ids = [sid for sid, t in pairs if any(k in t for k in keywords)]
+        random.shuffle(ids)
+        if ids:
+            buckets.append(ids)
     # round-robin across pages for variety
     order, seen = [], set()
     rounds = 0
@@ -175,8 +200,17 @@ AWKWARD_PAGES = [f"https://mixkit.co/free-sound-effects/{c}/" for c in (
     "awkward", "silence", "sigh", "yawn", "hiccup", "sneeze", "slurp", "oops")]
 
 
+AWKWARD_BROAD = [f"https://mixkit.co/free-sound-effects/{c}/" for c in (
+    "human", "funny", "cartoon", "game", "voice", "people", "comedy", "mouth", "body", "notification")]
+AWKWARD_WORDS = ("cough", "burp", "gulp", "swallow", "fail", "oops", "uh oh", "wrong", "lose", "losing", "sad",
+                 "sigh", "yawn", "hiccup", "sneeze", "slurp", "squeak", "creak", "cricket", "awkward", "record",
+                 "scratch", "tick", "negative", "error", "buzzer", "trombone", "disappoint", "game over", "throat",
+                 "snore", "groan", "hmm", "whistle", "tumbleweed")
+
+
 def fetch_awkward(dest, count=AWKWARD_COUNT, verbose=True):
-    return fetch_pool(dest, "awk", AWKWARD_PAGES, count, per_page=4, max_kb=110, label="awkward", verbose=verbose)
+    return fetch_pool(dest, "awk", AWKWARD_PAGES, count, per_page=6, max_kb=110, label="awkward", verbose=verbose,
+                      keyword_pages=AWKWARD_BROAD, keywords=AWKWARD_WORDS)
 
 
 if __name__ == "__main__":
