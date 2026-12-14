@@ -534,20 +534,20 @@ FACTS = [
     "Ar žinojai? Baltasis gandras – Lietuvos nacionalinis paukštis.",
     "Ar žinojai? Vilniaus senamiestis – vienas didžiausių išlikusių senamiesčių Rytų ir Vidurio Europoje.",
     "Ar žinojai? Kuršių nerijos kopos – vienos aukščiausių judančių smėlio kopų Europoje.",
-    "Ar žinojai? Aštuonkojai turi tris širdis ir mėlyną kraują.",
-    "Ar žinojai? Jūrų ūdros miegodamos susikibusios letenomis, kad nenuplauktų viena nuo kitos.",
-    "Ar žinojai? Bananai yra uogos, o braškės – ne.",
-    "Ar žinojai? Vombatų išmatos yra kubo formos.",
-    "Ar žinojai? Diena Veneroje trunka ilgiau nei metai.",
-    "Ar žinojai? Rykliai Žemėje gyveno dar prieš atsirandant medžiams.",
-    "Ar žinojai? Kleopatra gyveno arčiau žmogaus išsilaipinimo Mėnulyje nei Didžiosios piramidės statybos.",
-    "Ar žinojai? Flamingų būrys angliškai vadinamas „flamboyance“.",
-    "Ar žinojai? Koalos miega iki 22 valandų per parą.",
-    "Ar žinojai? Žaibas yra maždaug penkis kartus karštesnis už Saulės paviršių.",
-    "Ar žinojai? Škotijos nacionalinis gyvūnas – vienaragis.",
-    "Ar žinojai? Varnos atpažįsta žmonių veidus ir prisimena juos metų metus.",
-    "Ar žinojai? Kolibriai gali skristi atbuli.",
-    "Ar žinojai? Mėnulis kasmet nutolsta nuo Žemės maždaug 3,8 cm.",
+    "Ar žinojai? Vilniuje stovi Frankio Zappos paminklas – vienas pirmųjų pasaulyje.",
+    "Ar žinojai? Lietuvos krepšininkai tris olimpiadas iš eilės – 1992, 1996 ir 2000 m. – iškovojo bronzą.",
+    "Ar žinojai? Lietuva tapo Europos krepšinio čempione 1937 ir 1939 metais.",
+    "Ar žinojai? Tarpukariu, 1920–1939 m., Kaunas buvo laikinoji Lietuvos sostinė.",
+    "Ar žinojai? Lietuvoje yra beveik 3000 ežerų.",
+    "Ar žinojai? Aukščiausia Lietuvos vieta – Aukštojo kalnas, vos 294 m virš jūros lygio.",
+    "Ar žinojai? Šakotis kepamas ant besisukančio volo, ant kurio pamažu pilama tešla.",
+    "Ar žinojai? Lietuva eurą įsivedė 2015 m. sausio 1 d.",
+    "Ar žinojai? Lietuva į NATO ir Europos Sąjungą įstojo 2004 metais.",
+    "Ar žinojai? Vilniaus universitetas įkurtas 1579 m. – vienas seniausių Rytų Europoje.",
+    "Ar žinojai? Kryžių kalne prie Šiaulių stovi šimtai tūkstančių kryžių.",
+    "Ar žinojai? Joninių naktį ieškomas paparčio žiedas, nors paparčiai iš tikrųjų nežydi.",
+    "Ar žinojai? Kaziuko mugė Vilniuje vyksta jau daugiau nei keturis šimtmečius.",
+    "Ar žinojai? Gintaras vadinamas Baltijos auksu, o Palangoje veikia Gintaro muziejus.",
 ]
 
 
@@ -678,12 +678,110 @@ def love_thread():
     raise RuntimeError("no conversation set")
 
 
+# ---------------------------------------------------------------- fresh messages from Claude
+# If the Claude Code CLI (`claude`) is installed and signed in on this Mac, DeskPad asks it for
+# new messages in batches and keeps a ready queue, so there is no practical limit and nothing
+# repeats. Without it, the curated lists above are used.
+GEN_PROMPTS = {
+    "love": (
+        "Write {n} new short messages that Vaidotas sends to his wife Jurgita from his desk during the day. "
+        "Mix of Lithuanian and English, roughly half each. Styles: romantic, sweet, playful, a famous romantic line "
+        "now and then (no attribution). Each under 15 words, natural to send as a text. Lithuanian must be natural "
+        "and grammatical (Vaidotas is male). Every message must be a different idea: never repeat, rephrase or "
+        "translate an idea from the list of already-sent messages below, or from each other. "
+        "Output only the messages, one per line, no numbering, no quotes.\n\nAlready sent:\n{history}"),
+    "fact": (
+        "Write {n} new surprising, fun and TRUE facts that Vaidotas sends to his wife Jurgita. Only well-established, "
+        "verifiable facts (no myths, no 'studies say'). Mix: half in Lithuanian starting with 'Ar žinojai? ', half in "
+        "English starting with 'Fun fact: '. Varied topics: animals, space, history, food, language, Lithuania, the body, "
+        "inventions. Each under 30 words. Every fact must be different: never repeat or translate a fact from the list "
+        "below or from each other. Output only the facts, one per line, no numbering.\n\nAlready sent:\n{history}"),
+}
+GEN_BATCH = 20
+GEN_KEEP = 15  # refill when fewer are ready
+_gen_lock = __import__("threading").Lock()
+
+
+def claude_cli():
+    import shutil
+    for c in (shutil.which("claude"), os.path.expanduser("~/.claude/local/claude"),
+              os.path.expanduser("~/.local/bin/claude"), "/opt/homebrew/bin/claude", "/usr/local/bin/claude"):
+        if c and os.path.exists(c):
+            return c
+    return None
+
+
+def _norm(t):
+    import re
+    return re.sub(r"[^\w]+", " ", t.lower()).strip()
+
+
+def generate_batch(kind):
+    cli = claude_cli()
+    if not cli:
+        return 0
+    cfg = local_config()
+    history = cfg.get(f"{kind}_history", [])
+    queue = cfg.get(f"{kind}_queue", [])
+    recent = (history + queue)[-400:]
+    prompt = GEN_PROMPTS[kind].format(n=GEN_BATCH, history="\n".join(recent) or "(none yet)")
+    try:
+        r = subprocess.run([cli, "-p", prompt], capture_output=True, text=True, timeout=180)
+    except Exception as e:
+        print(f"  {kind}: claude failed ({e})")
+        return 0
+    if r.returncode != 0:
+        print(f"  {kind}: claude failed ({(r.stderr or r.stdout).strip()[-120:]})")
+        return 0
+    seen = {_norm(t) for t in history + queue}
+    fresh = []
+    for line in r.stdout.splitlines():
+        t = line.strip().lstrip("-•*0123456789.) ").strip().strip('"').strip()
+        if 3 < len(t) < 200 and _norm(t) not in seen:
+            seen.add(_norm(t))
+            fresh.append(t)
+    with _gen_lock:
+        cfg = local_config()
+        save_local_config(**{f"{kind}_queue": cfg.get(f"{kind}_queue", []) + fresh})
+    print(f"  {kind}: {len(fresh)} new messages ready (from Claude)")
+    return len(fresh)
+
+
+def pop_generated(kind):
+    with _gen_lock:
+        cfg = local_config()
+        q = cfg.get(f"{kind}_queue", [])
+        if not q:
+            return None
+        msg = q.pop(0)
+        hist = (cfg.get(f"{kind}_history", []) + [msg])[-3000:]
+        save_local_config(**{f"{kind}_queue": q, f"{kind}_history": hist})
+    return msg
+
+
+def start_generator():
+    import threading
+    if not claude_cli():
+        print("  messages: Claude Code CLI not found, using the built-in lists")
+        return
+
+    def loop():
+        while True:
+            failed = False
+            for kind in ("love", "fact"):
+                if len(local_config().get(f"{kind}_queue", [])) < GEN_KEEP:
+                    failed |= generate_batch(kind) == 0
+            time.sleep(600 if failed else 20)  # back off if Claude isn't available
+    threading.Thread(target=loop, daemon=True).start()
+    print("  messages: generating fresh ones with Claude")
+
+
 def send_love():
     send_to_jurgita(LOVE_QUOTES, "love_used_v2", "love")
 
 
 def send_fact():
-    send_to_jurgita(FACTS, "fact_used", "fact")
+    send_to_jurgita(FACTS, "fact_used_v2", "fact")
 
 
 def send_to_jurgita(pool, key, kind):
@@ -696,7 +794,8 @@ def send_to_jurgita(pool, key, kind):
         _love["waiting"] += 1
     try:
         with _love_send_lock:
-            if _send_love_once(thread, next_message(pool, key)):
+            msg = pop_generated(kind) or next_message(pool, key)
+            if _send_love_once(thread, msg):
                 _sent_at[kind] = time.time()
     finally:
         with _love_count_lock:
@@ -1649,6 +1748,7 @@ def main():
             print(f"  sounds: {e}")
     import threading as _t
     _t.Thread(target=_sounds, daemon=True).start()
+    start_generator()
     if os.path.isdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".git")):
         print("  Auto-update is on: pulls from GitHub every 10 s; the phone refreshes by itself.\n")
     else:
