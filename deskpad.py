@@ -440,6 +440,7 @@ MESSENGER_THREAD = ""
 # Each tap sends one of these at random (English and Lithuanian, short). Sent ones are remembered in ~/.deskpad.json,
 # so none repeats (even across restarts) until every one has been used.
 LOVE_QUOTES = [
+    # Every line is a different idea: no translations of each other, no near-duplicates.
     # English
     "I love you more than yesterday, less than tomorrow.",
     "My heart is, and always will be, yours.",
@@ -447,51 +448,51 @@ LOVE_QUOTES = [
     "Grow old along with me — the best is yet to be.",
     "How do I love thee? Let me count the ways.",
     "I'd choose you. Again and again.",
-    "Every time I see you, I fall in love all over again.",
     "You are my today and all of my tomorrows.",
     "I love you to the moon and back.",
-    "Home is wherever I'm with you.",
-    "You're the best thing that ever happened to me.",
     "Every love story is beautiful, but ours is my favourite.",
-    "Together is my favourite place to be.",
-    "I fall for you a little more every day.",
-    "Still crazy about you.",
-    "Thinking of you. Again. Obviously.",
+    "I'd share my last slice of pizza with you.",
     "I love you. That's it, that's the message.",
-    "Reminder: you're stuck with me. ❤️",
     "I'm yours. No refunds.",
     "I love you more than coffee. And that says a lot.",
     "You + me = my favourite equation.",
-    "Missing you a normal amount. Which is a lot.",
-    "You make my heart do the thing.",
+    "Life's a lot more fun with you in it.",
+    "Every song I hear is somehow about you.",
     "Urgent message: you're amazing.",
+    "You had me at hello.",
+    "You're my favourite notification.",
+    "Can't stop smiling. Your fault.",
+    "If you were a vegetable, you'd be a cute-cumber.",
+    "Ranking of my favourite things: 1. You. 2. Everything else.",
+    "You're the cheese to my macaroni.",
+    "You're cuter than a puppy. Sorry, puppies.",
+    "If kisses were snowflakes, I'd send you a blizzard.",
     # Lietuviškai
     "Aš tave labai myliu!",
-    "Myliu tave labiau nei vakar ir mažiau nei rytoj.",
-    "Mano širdis visada bus tavo.",
-    "Kiekvieną dieną įsimyliu tave iš naujo.",
     "Tu – mano mėgstamiausias žmogus.",
     "Su tavimi visur jaučiuosi kaip namie.",
-    "Myliu tave iki mėnulio ir atgal.",
-    "Esi mano šiandiena ir visi mano rytojai.",
     "Tu – geriausia, kas man kada nors nutiko.",
-    "Kiekviena meilės istorija graži, bet mūsų – gražiausia.",
-    "Senkime kartu – geriausia dar laukia.",
-    "Vėl ir vėl rinkčiausi tave.",
+    "Kiekvieną dieną įsimyliu tave iš naujo.",
     "Kartu – mano mėgstamiausia vieta.",
-    "Myliu tave visa širdimi.",
     "Man tavęs reikia kaip oro.",
     "Tavo šypsena – mano mėgstamiausia dienos dalis.",
     "Esu laimingas, kad esi mano.",
     "Galvoju apie tave. Vėl.",
-    "Pasiilgau tavęs. Labai.",
-    "Myliu tave. Tai ir visa žinutė.",
     "Primenu: aš tavęs niekur nepaleisiu. ❤️",
-    "Myliu tave labiau nei kavą. O tai jau daug ką reiškia.",
-    "Tu ir aš – mano mėgstamiausia lygtis.",
-    "Skubus pranešimas: tu nuostabi.",
-    "Šiaip sau parašiau. Nes myliu.",
-    "Tu vis dar mane žavi.",
+    "Pasiilgau tavęs. Labai.",
+    "Tu – mano saulė net ir pačią niūriausią dieną.",
+    "Tavo apkabinimas – geriausi vaistai.",
+    "Su tavimi net pirmadieniai gražūs.",
+    "Tu – mano laimingas bilietas.",
+    "Mano širdis plaka greičiau, kai galvoju apie tave.",
+    "Tu – mano ramybė.",
+    "Kiekviena diena su tavimi – dovana.",
+    "Su tavimi tampu geresniu žmogumi.",
+    "Ačiū, kad esi.",
+    "Tavo juokas – mano mėgstamiausia melodija.",
+    "Tu – mano mėgstamiausias nuotykis.",
+    "Su tavimi laikas bėga per greitai.",
+    "Mes – komanda, kuriai nėra lygių.",
 ]
 
 
@@ -678,7 +679,7 @@ def love_thread():
 
 
 def send_love():
-    send_to_jurgita(LOVE_QUOTES, "love_used", "love")
+    send_to_jurgita(LOVE_QUOTES, "love_used_v2", "love")
 
 
 def send_fact():
