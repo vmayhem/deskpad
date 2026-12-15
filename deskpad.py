@@ -630,14 +630,30 @@ MSG_TYPE = r"""(() => {
 })()"""
 
 MSG_SEND = r"""(() => {
-  const b = Array.from(document.querySelectorAll('[aria-label]')).find(e =>
-    /(press enter to send|^send$|siųs)/i.test((e.getAttribute('aria-label') || '').trim()));
-  if (b) { b.click(); return 'button'; }
+  const box = document.querySelector('[role="textbox"][contenteditable="true"]');
+  if (!box) return 'nobox';
+  // Look for the send button only around the message box (never the like / sticker / gif buttons).
+  let area = box;
+  for (let i = 0; i < 7 && area.parentElement; i++) area = area.parentElement;
+  const label = e => ((e.getAttribute('aria-label') || e.getAttribute('title') || '') + '').trim();
+  const btns = Array.from(area.querySelectorAll('[role="button"],button')).filter(e => e.offsetParent !== null);
+  const send = btns.find(e => /(press enter to send|^send\b|siųs|išsiųs|enviar|senden)/i.test(label(e)) &&
+                              !/(like|patinka|sticker|gif|emoji|voice|audio|attach|photo)/i.test(label(e)));
+  if (send) { send.click(); return 'button "' + label(send) + '"'; }
+  // Simulated Enter inside the page.
+  box.focus();
+  for (const type of ['keydown', 'keypress', 'keyup'])
+    box.dispatchEvent(new KeyboardEvent(type, {key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true}));
+  return 'enter (buttons near the box: ' + btns.map(label).filter(Boolean).slice(0, 12).join(' | ') + ')';
+})()"""
+
+MSG_FOCUS = r"""(() => {
   const box = document.querySelector('[role="textbox"][contenteditable="true"]');
   if (!box) return 'nobox';
   box.focus();
-  box.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true}));
-  return 'enter';
+  const r = document.createRange(); r.selectNodeContents(box); r.collapse(false);
+  const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  return 'ok';
 })()"""
 
 MSG_CHECK = r"""(() => {
@@ -864,14 +880,29 @@ def _send_love_once(thread, message):
         print(f"  ! love: couldn't type the message after {time.time() - t0:.0f} s ({state[:80]})")
         raise RuntimeError("couldn't type")
     time.sleep(0.25)
+
+    def went():
+        for _ in range(10):  # wait until the box is empty again (message went)
+            time.sleep(0.2)
+            if chrome_js(MSG_CHECK, match) == "empty":
+                return True
+        return False
+
     how = chrome_js(MSG_SEND, match)
-    for _ in range(10):  # wait until the box is empty again (message went)
-        time.sleep(0.2)
-        if chrome_js(MSG_CHECK, match) == "empty":
-            print(f"  sent \"{message}\" (via {how})")
-            return True
-    print("  ! love: pressed send, but the text is still there")
-    raise RuntimeError("not sent")
+    if not went():
+        # Last resort: a real Enter keypress from macOS into the focused chat box (Chrome is in front).
+        chrome_js(MSG_FOCUS, match)
+        time.sleep(0.15)
+        osa('tell application "System Events" to key code 36')
+        how = f"real Enter key (page attempt was: {how[:160]})"
+        if not went():
+            print(f"  ! love: still not sent. Tried: {how}")
+            print("    (for the real Enter key, Terminal needs Accessibility permission: System Settings › "
+                  "Privacy & Security › Accessibility)")
+            raise RuntimeError("not sent")
+    print(f"  sent \"{message}\" (via {how[:120]})")
+    return True
+
 
 
 # Actions used by the widgets (music, volume bar), not shown as grid buttons.
