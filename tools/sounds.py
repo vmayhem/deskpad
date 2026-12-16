@@ -12,6 +12,7 @@ Used by the GitHub Actions app build (bundled into the phone app) and by deskpad
 import os
 import re
 import sys
+import urllib.error
 import urllib.request
 
 FUNNY = "https://mixkit.co/free-sound-effects/funny/"
@@ -42,8 +43,21 @@ UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/53
 SFX_ID = re.compile(r"active_storage/sfx/(\d+)/")
 
 
-def get(url, timeout=20):
-    return urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout).read()
+def get(url, timeout=20, tries=4):
+    """GET with retries and gentle pacing (Mixkit throttles rapid bursts)."""
+    import time
+    for i in range(tries):
+        try:
+            time.sleep(0.3)
+            return urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout).read()
+        except urllib.error.HTTPError as e:
+            if e.code == 404 or i == tries - 1:
+                raise
+            time.sleep(3 * (i + 1))
+        except Exception:
+            if i == tries - 1:
+                raise
+            time.sleep(3 * (i + 1))
 
 
 def find_id(html, title):
