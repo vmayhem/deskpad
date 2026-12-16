@@ -1045,10 +1045,11 @@ button.love.sent .sub{color:#ffb3c7}
 .sb-grid button{height:auto;min-height:60px}
 .sb-grid .em{font-size:24px;line-height:1}
 .sb-grid button.playing{background:rgba(124,242,154,.18);border-color:rgba(124,242,154,.45)}
-@media (orientation: landscape){ .sb-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:6px} .sb-grid button{min-height:0;font-size:11px} }
+@media (orientation: landscape){ .sb-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px} .sb-grid button{min-height:0;font-size:11px;gap:3px} .sb-grid .em{font-size:20px} }
 .sb-grid button:first-child{color:#ffd48a;border-color:rgba(255,212,138,.4)}
 .sb-grid button:nth-child(2){color:#9be7b0;border-color:rgba(124,242,154,.35)}
 .sb-grid button:nth-child(3){color:#b9c4ff;border-color:rgba(140,155,255,.35)}
+.sb-grid button:nth-child(4),.sb-grid button:nth-child(5){color:#ffc6d9;border-color:rgba(255,150,190,.35)}
 /* Landscape (phone on its side): 3 × 3 tiles; music sits in the top-left cell, buttons fill the rest */
 @media (orientation: landscape){
   #pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto repeat(3,minmax(0,1fr));
@@ -1211,13 +1212,18 @@ const SB = (() => {
   // Random clip from a pool numbered <prefix>01…; the pool may be smaller than `count`,
   // so a missing number lowers the upper bound and we try again.
   const POOL_MAX = {};
-  function playRandom(count, prefix) {
+  function playRandom(count, prefix, speak) {
     prefix = prefix || "rnd";
     if (!(prefix in POOL_MAX)) POOL_MAX[prefix] = count;
     let tries = 8;
     const attempt = () => {
       const max = POOL_MAX[prefix];
-      if (max < 1 || tries-- <= 0) { synth(["boing", "laser", "whoopee", "wrong"][Math.floor(Math.random() * 4)]); return; }
+      if (max < 1 || tries-- <= 0) {
+        if (speak && window.speechSynthesis) {  // no recording: let the phone's own voice say it
+          const u = new SpeechSynthesisUtterance(speak[0]); u.lang = speak[1]; speechSynthesis.speak(u);
+        } else synth(["boing", "laser", "whoopee", "wrong"][Math.floor(Math.random() * 4)]);
+        return;
+      }
       const i = 1 + Math.floor(Math.random() * max);
       load(prefix + String(i).padStart(2, "0")).then(b => {
         const c = ctx(), src = c.createBufferSource(); src.buffer = b; src.connect(OUT);
@@ -1232,10 +1238,11 @@ const SB = (() => {
 // [file, emoji, label, generated fallback, max seconds]
 const SOUNDS = [
   ["surprise", "🎲", "Surprise!"], ["animals", "🐾", "Animals"], ["awkward", "😬", "Awkward"],
+  ["bless_en", "🤧", "Bless you!"], ["bless_lt", "🤧", "Į sveikatą!"],
   ["rimshot", "🥁", "Ba-dum-tss", "rimshot"], ["trombone", "🎺", "Sad trombone", "trombone"], ["laugh", "😂", "Laugh"],
   ["applause", "👏", "Applause", "applause"], ["tada", "🎉", "Ta-da", "tada"], ["partyhorn", "🥳", "Party horn"],
   ["boing", "🌀", "Boing", "boing"], ["honk", "🤡", "Honk"], ["fart", "💨", "Fart", "whoopee"],
-  ["kiss", "😘", "Kiss"], ["kaching", "💰", "Ka-ching", "kaching"], ["crickets", "🦗", "Crickets", "crickets", 3],
+  ["kaching", "💰", "Ka-ching", "kaching"], ["crickets", "🦗", "Crickets", "crickets", 3],
   ["wrong", "❌", "Wrong", "wrong"], ["falling", "📉", "Falling"], ["boom", "💥", "Boom", "drumroll"],
 ];
 const sb = document.createElement("div");
@@ -1249,6 +1256,8 @@ sb.querySelectorAll("[data-i]").forEach(el => el.addEventListener("click", () =>
     if (file === "surprise") SB.playRandom(80, "rnd");
     else if (file === "animals") SB.playRandom(80, "ani");
     else if (file === "awkward") SB.playRandom(60, "awk");
+    else if (file === "bless_en") SB.playRandom(3, "bless_en", ["Bless you!", "en-GB"]);
+    else if (file === "bless_lt") SB.playRandom(3, "bless_lt", ["Į sveikatą!", "lt-LT"]);
     else SB.playFile(file, maxLen, fallback);
   } catch (e) {}
   el.classList.add("playing"); setTimeout(() => el.classList.remove("playing"), 400);
@@ -1379,7 +1388,7 @@ for (const g of groups) {
     el.id = "b_" + b.id;
     el.innerHTML = svg(b.icon) + `<span class="l">${b.label}</span>`;
     if (b.id === "soundboard") {
-      el.addEventListener("click", () => { sb.classList.add("open"); SB.preload(SOUNDS.map(x => x[0]).filter(f => !["surprise", "animals", "awkward"].includes(f))); });
+      el.addEventListener("click", () => { sb.classList.add("open"); SB.preload(SOUNDS.map(x => x[0]).filter(f => !["surprise", "animals", "awkward", "bless_en", "bless_lt"].includes(f))); });
       grid.appendChild(el);
       continue;
     }
@@ -1865,6 +1874,12 @@ def main():
             _snd.fetch_random(os.path.join(here, "sounds"), verbose=True)
             _snd.fetch_animals(os.path.join(here, "sounds"), verbose=True)
             _snd.fetch_awkward(os.path.join(here, "sounds"), verbose=True)
+            try:
+                import gtts  # noqa: F401
+            except ImportError:
+                if sys.prefix != getattr(sys, "base_prefix", sys.prefix):  # only inside DeskPad's .venv
+                    subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "gTTS"], capture_output=True)
+            _snd.fetch_tts(os.path.join(here, "sounds"), verbose=True)
         except Exception as e:
             print(f"  sounds: {e}")
     import threading as _t

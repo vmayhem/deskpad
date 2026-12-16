@@ -30,7 +30,6 @@ MIXKIT = [
     ("honk.mp3", "Clown horn at circus", FUNNY),
     ("falling.mp3", "Cartoon falling whistle", FUNNY),
     ("wrong.mp3", "Funny fail low tone", FUNNY),
-    ("kiss.mp3", "Cartoon friendly kiss", FUNNY),
     ("tada.mp3", "Trumpet fanfare", UNDU),
     ("crickets.mp3", "Crickets singing in a jungle at night", INSECT),
     ("applause.mp3", "Small group cheer and applause", UNDU),
@@ -213,6 +212,45 @@ def fetch_awkward(dest, count=AWKWARD_COUNT, verbose=True):
                       keyword_pages=AWKWARD_BROAD, keywords=AWKWARD_WORDS)
 
 
+
+# ---------------------------------------------------------------- spoken "bless you" (text-to-speech)
+# Generated with gTTS (Google Translate's voices; one of the few that speak Lithuanian).
+TTS = [
+    ("bless_en01.mp3", "Bless you!", "en"),
+    ("bless_en02.mp3", "Bless you! Stay healthy.", "en"),
+    ("bless_en03.mp3", "Gesundheit!", "en"),
+    ("bless_lt01.mp3", "Į sveikatą!", "lt"),
+    ("bless_lt02.mp3", "Į sveikatą! Nesirk!", "lt"),
+    ("bless_lt03.mp3", "Sveikatos!", "lt"),
+]
+
+
+def fetch_tts(dest, verbose=True):
+    try:
+        from gtts import gTTS
+    except ImportError:
+        if verbose:
+            print("  sounds: gTTS not installed, skipping spoken 'bless you'")
+        return 0
+    os.makedirs(dest, exist_ok=True)
+    made = 0
+    for name, text, lang in TTS:
+        path, src = os.path.join(dest, name), os.path.join(dest, name + ".src")
+        if os.path.exists(path) and os.path.exists(src) and open(src).read() == f"{lang}:{text}":
+            made += 1
+            continue
+        try:
+            gTTS(text, lang=lang).save(path)
+            with open(src, "w") as f:
+                f.write(f"{lang}:{text}")
+            made += 1
+        except Exception as e:
+            print(f"  sounds: couldn't make {name} ({e.__class__.__name__}: {e})")
+    if verbose:
+        print(f"  sounds: spoken 'bless you' {made}/{len(TTS)}")
+    return made
+
+
 if __name__ == "__main__":
     dest = sys.argv[1] if len(sys.argv) > 1 else "sounds"
     n, miss = fetch(dest)
@@ -220,4 +258,5 @@ if __name__ == "__main__":
     fetch_random(dest)
     fetch_animals(dest)
     fetch_awkward(dest)
+    fetch_tts(dest)
     sys.exit(1 if miss else 0)

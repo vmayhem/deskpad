@@ -22,6 +22,7 @@ jobs:
           gradle-version: "8.7"
       - name: Bundle soundboard sounds
         run: |
+          pip install --quiet gTTS
           mkdir -p android/app/src/main/assets/sounds
           cp sounds/*.mp3 android/app/src/main/assets/sounds/
           python3 tools/sounds.py android/app/src/main/assets/sounds || echo "::warning::some Mixkit sounds missing"
