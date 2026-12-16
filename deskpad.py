@@ -1743,36 +1743,54 @@ def watch_and_restart():
     has_git = os.path.isdir(os.path.join(repo, ".git"))
     PULL_EVERY = 10  # seconds
 
+    watched = [path, os.path.join(repo, "messages.py"), os.path.join(repo, "tools", "sounds.py")]
+
+    def mtimes():
+        out = []
+        for f in watched:
+            try:
+                out.append(os.path.getmtime(f))
+            except OSError:
+                out.append(0)
+        return out
+
     def loop():
-        last = os.path.getmtime(path)
+        last = mtimes()
         last_pull = 0
         last_adb = 0
         while True:
             time.sleep(1)
+            # Every step is guarded: one hung or failed command must never stop auto-update.
             if ADB and time.time() - last_adb > 5:
                 last_adb = time.time()
-                subprocess.run([ADB, "reverse", f"tcp:{PORT}", f"tcp:{PORT}"],
-                               capture_output=True, timeout=10)
+                try:
+                    subprocess.run([ADB, "reverse", f"tcp:{PORT}", f"tcp:{PORT}"], capture_output=True, timeout=10)
+                except Exception:
+                    pass
             if has_git and time.time() - last_pull > PULL_EVERY:
                 last_pull = time.time()
-                r = subprocess.run(["git", "-C", repo, "pull", "--ff-only", "--quiet"],
-                                   capture_output=True, text=True, timeout=30)
-                if r.returncode != 0 and r.stderr.strip():
-                    print("  ! git pull: " + r.stderr.strip().splitlines()[-1])
-            try:
-                m = os.path.getmtime(path)
-            except OSError:
-                continue
-            if m == last:
+                try:
+                    r = subprocess.run(["git", "-C", repo, "pull", "--ff-only", "--quiet"],
+                                       capture_output=True, text=True, timeout=60)
+                    if r.returncode != 0 and r.stderr.strip():
+                        print("  ! git pull: " + r.stderr.strip().splitlines()[-1])
+                except subprocess.TimeoutExpired:
+                    print("  ! git pull took over 60 s (slow network?), will try again")
+                except Exception as e:
+                    print(f"  ! git pull failed: {e}")
+            now = mtimes()
+            if now == last:
                 continue
             time.sleep(0.5)  # let the write finish
-            last = os.path.getmtime(path)
+            last = mtimes()
             try:
-                compile(open(path, encoding="utf-8").read(), path, "exec")
+                for f in watched:
+                    if os.path.exists(f):
+                        compile(open(f, encoding="utf-8").read(), f, "exec")
             except SyntaxError as e:
-                print(f"  ! deskpad.py has an error, keeping the old version running: {e}")
+                print(f"  ! an updated file has an error, keeping the old version running: {e}")
                 continue
-            print("\n  ↻ deskpad.py changed, restarting…\n")
+            print("\n  ↻ DeskPad updated, restarting…\n")
             os.execv(sys.executable, [sys.executable, path] + sys.argv[1:])
 
     threading.Thread(target=loop, daemon=True).start()
