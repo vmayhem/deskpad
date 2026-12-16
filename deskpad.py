@@ -1256,8 +1256,8 @@ sb.querySelectorAll("[data-i]").forEach(el => el.addEventListener("click", () =>
     if (file === "surprise") SB.playRandom(80, "rnd");
     else if (file === "animals") SB.playRandom(80, "ani");
     else if (file === "awkward") SB.playRandom(60, "awk");
-    else if (file === "bless_en") SB.playRandom(3, "bless_en", ["Bless you!", "en-GB"]);
-    else if (file === "bless_lt") SB.playRandom(3, "bless_lt", ["Į sveikatą!", "lt-LT"]);
+    else if (file === "bless_en") SB.playRandom(8, "bless_en", ["Bless you!", "en-GB"]);
+    else if (file === "bless_lt") SB.playRandom(8, "bless_lt", ["Į sveikatą!", "lt-LT"]);
     else SB.playFile(file, maxLen, fallback);
   } catch (e) {}
   el.classList.add("playing"); setTimeout(() => el.classList.remove("playing"), 400);
@@ -1893,10 +1893,10 @@ def main():
             _snd.fetch_animals(os.path.join(here, "sounds"), verbose=True)
             _snd.fetch_awkward(os.path.join(here, "sounds"), verbose=True)
             try:
-                import gtts  # noqa: F401
+                import edge_tts  # noqa: F401
             except ImportError:
                 if sys.prefix != getattr(sys, "base_prefix", sys.prefix):  # only inside DeskPad's .venv
-                    subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "gTTS"], capture_output=True)
+                    subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "edge-tts"], capture_output=True)
             _snd.fetch_tts(os.path.join(here, "sounds"), verbose=True)
         except Exception as e:
             print(f"  sounds: {e}")

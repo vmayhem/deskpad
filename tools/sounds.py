@@ -228,42 +228,65 @@ def fetch_awkward(dest, count=AWKWARD_COUNT, verbose=True):
 
 
 # ---------------------------------------------------------------- spoken "bless you" (text-to-speech)
-# Generated with gTTS (Google Translate's voices; one of the few that speak Lithuanian).
+# Microsoft's neural voices (the ones behind Edge "Read aloud"), via the edge-tts package:
+# natural-sounding, and they include native Lithuanian voices. gTTS is only a fallback.
+# (file, text, voice, rate, pitch)
 TTS = [
-    ("bless_en01.mp3", "Bless you!", "en"),
-    ("bless_en02.mp3", "Bless you! Stay healthy.", "en"),
-    ("bless_en03.mp3", "Gesundheit!", "en"),
-    ("bless_lt01.mp3", "Į sveikatą!", "lt"),
-    ("bless_lt02.mp3", "Į sveikatą! Nesirk!", "lt"),
-    ("bless_lt03.mp3", "Sveikatos!", "lt"),
+    ("bless_en01.mp3", "Bless you!", "en-GB-SoniaNeural", "+0%", "+0Hz"),
+    ("bless_en02.mp3", "Oh, bless you!", "en-US-GuyNeural", "-5%", "+0Hz"),
+    ("bless_en03.mp3", "Bless you, stay healthy!", "en-US-AriaNeural", "+0%", "+2Hz"),
+    ("bless_en04.mp3", "Gesundheit!", "en-US-ChristopherNeural", "-5%", "+0Hz"),
+    ("bless_lt01.mp3", "Į sveikatą!", "lt-LT-OnaNeural", "+0%", "+0Hz"),
+    ("bless_lt02.mp3", "Oi, į sveikatą!", "lt-LT-LeonasNeural", "-5%", "+0Hz"),
+    ("bless_lt03.mp3", "Sveikatos!", "lt-LT-OnaNeural", "-5%", "+2Hz"),
+    ("bless_lt04.mp3", "Į sveikatą! Nesirk!", "lt-LT-LeonasNeural", "+0%", "+0Hz"),
 ]
+
+
+def _edge(text, voice, rate, pitch, path):
+    import asyncio
+    import edge_tts
+    asyncio.run(edge_tts.Communicate(text, voice, rate=rate, pitch=pitch).save(path))
+
+
+def _gtts(text, voice, path):
+    from gtts import gTTS
+    gTTS(text, lang=voice[:2]).save(path)
 
 
 def fetch_tts(dest, verbose=True):
     try:
-        from gtts import gTTS
+        import edge_tts  # noqa: F401
+        engine = "edge"
     except ImportError:
-        if verbose:
-            print("  sounds: gTTS not installed, skipping spoken 'bless you'")
-        return 0
+        try:
+            import gtts  # noqa: F401
+            engine = "gtts"
+        except ImportError:
+            if verbose:
+                print("  sounds: no text-to-speech package, skipping spoken 'bless you'")
+            return 0
     os.makedirs(dest, exist_ok=True)
     made = 0
-    for name, text, lang in TTS:
+    for name, text, voice, rate, pitch in TTS:
         path, src = os.path.join(dest, name), os.path.join(dest, name + ".src")
-        if os.path.exists(path) and os.path.exists(src) and open(src).read() == f"{lang}:{text}":
+        tag = f"{engine}:{voice}:{rate}:{pitch}:{text}"
+        if os.path.exists(path) and os.path.exists(src) and open(src).read() == tag:
             made += 1
             continue
         try:
-            gTTS(text, lang=lang).save(path)
+            if engine == "edge":
+                _edge(text, voice, rate, pitch, path)
+            else:
+                _gtts(text, voice, path)
             with open(src, "w") as f:
-                f.write(f"{lang}:{text}")
+                f.write(tag)
             made += 1
         except Exception as e:
             print(f"  sounds: couldn't make {name} ({e.__class__.__name__}: {e})")
     if verbose:
-        print(f"  sounds: spoken 'bless you' {made}/{len(TTS)}")
+        print(f"  sounds: spoken 'bless you' {made}/{len(TTS)} ({engine} voices)")
     return made
-
 
 if __name__ == "__main__":
     dest = sys.argv[1] if len(sys.argv) > 1 else "sounds"
