@@ -125,6 +125,8 @@ BUTTONS = [
     ("fact",       "Fun fact",     "bulb",  "Personal", lambda: send_fact()),
     ("soundboard", "Soundboard",   "music", "Fun",      lambda: None),  # opens on the phone, plays there
     ("xmas",       "Christmas",    "tree",  "Fun",      lambda: None),  # songs play in YouTube Music on the phone
+    ("bless_lt",   "Į sveikatą!",  "sneeze", "Fun",     lambda: None),  # spoken by the phone
+    ("bless_en",   "Bless you!",   "sneeze", "Fun",     lambda: None),
     ("shot",       "Capture",      "shot", "System", screenshot),
 ]
 
@@ -161,6 +163,7 @@ HOLD_BUTTONS = set()
 
 # Line icons (24×24, stroke). Add your own SVG paths here.
 LINE_ICONS = {
+ "sneeze": "<circle cx=\"10\" cy=\"11\" r=\"8\"/><path d=\"M5.8 8.6l2.6 1.2-2.6 1.2M14.2 8.6l-2.6 1.2 2.6 1.2M8.5 15h3M17.5 17.5l3 1M16 19.5l2 2.2M19 14.5h2.5\"/>",
  "tree": "<path d=\"M12 2.5l5 6h-2.5l4 5H15l4.5 5h-15L9 13.5H5.5l4-5H7z\"/><path d=\"M12 18.5V22\"/>",
  "bulb": "<path d=\"M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z\"/>",
  "heart": "<path d=\"M12 20.5S3 15 3 9.2C3 6.3 5.2 4 8 4c1.7 0 3.1.9 4 2.2C12.9 4.9 14.3 4 16 4c2.8 0 5 2.3 5 5.2C21 15 12 20.5 12 20.5z\"/>",
@@ -1047,11 +1050,11 @@ button.love.sent .sub{color:#ffb3c7}
 .sb-grid button{height:auto;min-height:60px}
 .sb-grid .em{font-size:24px;line-height:1}
 .sb-grid button.playing{background:rgba(124,242,154,.18);border-color:rgba(124,242,154,.45)}
-@media (orientation: landscape){ .sb-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px} .sb-grid button{min-height:0;font-size:11px;gap:3px} .sb-grid .em{font-size:20px} }
+@media (orientation: landscape){ .sb-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:6px} .sb.xm .sb-grid{grid-template-columns:repeat(5,minmax(0,1fr))} .sb-grid button{min-height:0;font-size:11px;gap:3px} .sb-grid .em{font-size:20px} }
 .sb-grid button:first-child{color:#ffd48a;border-color:rgba(255,212,138,.4)}
 .sb-grid button:nth-child(2){color:#9be7b0;border-color:rgba(124,242,154,.35)}
 .sb-grid button:nth-child(3){color:#b9c4ff;border-color:rgba(140,155,255,.35)}
-.sb-grid button:nth-child(4),.sb-grid button:nth-child(5){color:#ffc6d9;border-color:rgba(255,150,190,.35)}
+button.bless{color:#b9c4ff}
 .sb-head .ctl{display:flex;gap:8px}
 .sb.xm .sb-grid button:nth-child(n+2){color:var(--fg);border-color:rgba(255,255,255,.14)}
 .sb.xm .sb-grid button.playing{background:rgba(124,242,154,.18);border-color:rgba(124,242,154,.5)}
@@ -1247,7 +1250,7 @@ const SB = (() => {
 // [file, emoji, label, generated fallback, max seconds]
 const SOUNDS = [
   ["surprise", "🎲", "Surprise!"], ["animals", "🐾", "Animals"], ["awkward", "😬", "Awkward"],
-  ["bless_en", "🤧", "Bless you!"], ["bless_lt", "🤧", "Į sveikatą!"],
+
   ["rimshot", "🥁", "Ba-dum-tss", "rimshot"], ["trombone", "🎺", "Sad trombone", "trombone"], ["laugh", "😂", "Laugh"],
   ["applause", "👏", "Applause", "applause"], ["tada", "🎉", "Ta-da", "tada"], ["partyhorn", "🥳", "Party horn"],
   ["boing", "🌀", "Boing", "boing"], ["honk", "🤡", "Honk"], ["fart", "💨", "Fart", "whoopee"],
@@ -1265,8 +1268,6 @@ sb.querySelectorAll("[data-i]").forEach(el => el.addEventListener("click", () =>
     if (file === "surprise") SB.playRandom(80, "rnd");
     else if (file === "animals") SB.playRandom(80, "ani");
     else if (file === "awkward") SB.playRandom(60, "awk");
-    else if (file === "bless_en") SB.playRandom(8, "bless_en", ["Bless you!", "en-GB"]);
-    else if (file === "bless_lt") SB.playRandom(8, "bless_lt", ["Į sveikatą!", "lt-LT"]);
     else SB.playFile(file, maxLen, fallback);
   } catch (e) {}
   el.classList.add("playing"); setTimeout(() => el.classList.remove("playing"), 400);
@@ -1430,6 +1431,13 @@ for (const g of groups) {
     const el = document.createElement("button");
     el.id = "b_" + b.id;
     el.innerHTML = svg(b.icon) + `<span class="l">${b.label}</span>`;
+    if (b.id === "bless_lt" || b.id === "bless_en") {
+      el.classList.add("bless");
+      const say = b.id === "bless_lt" ? ["Į sveikatą!", "lt-LT"] : ["Bless you!", "en-GB"];
+      el.addEventListener("click", () => { try { SB.playRandom(4, b.id, say); } catch (e) {} flash(el, "ok"); });
+      grid.appendChild(el);
+      continue;
+    }
     if (b.id === "xmas") {
       el.classList.add("xmas");
       el.addEventListener("click", () => xm.classList.add("open"));
@@ -1437,7 +1445,7 @@ for (const g of groups) {
       continue;
     }
     if (b.id === "soundboard") {
-      el.addEventListener("click", () => { sb.classList.add("open"); SB.preload(SOUNDS.map(x => x[0]).filter(f => !["surprise", "animals", "awkward", "bless_en", "bless_lt"].includes(f))); });
+      el.addEventListener("click", () => { sb.classList.add("open"); SB.preload(SOUNDS.map(x => x[0]).filter(f => !["surprise", "animals", "awkward"].includes(f))); });
       grid.appendChild(el);
       continue;
     }
