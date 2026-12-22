@@ -1,5 +1,6 @@
 package lt.vaidotas.deskpad;
 
+import android.Manifest;
 import android.app.Activity;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
@@ -19,6 +20,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
@@ -133,6 +135,7 @@ public class MainActivity extends Activity {
         if (saved != null) showPage(saved); else showMessage("Starting Bluetooth…");
 
         startBluetooth();
+        if (prefs.getBoolean("ear", false) && micAllowed()) startEar();
     }
 
     @Override
@@ -143,6 +146,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        stopEar();
         try {
             if (advertiser != null && advertising) advertiser.stopAdvertising(advertiseCallback);
             if (server != null) server.close();
@@ -427,6 +431,60 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ------------------------------------------------------------------ automatic "Į sveikatą!"
+
+    private SneezeEar ear;
+
+    private boolean micAllowed() {
+        return Build.VERSION.SDK_INT < 23
+                || checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void setEar(boolean on) {
+        prefs.edit().putBoolean("ear", on).apply();
+        if (!on) stopEar();
+        else if (micAllowed()) startEar();
+        else if (Build.VERSION.SDK_INT >= 23) requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, 7);
+        showEar();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] names, int[] results) {
+        if (code != 7) return;
+        boolean ok = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+        prefs.edit().putBoolean("ear", ok).apply();
+        if (ok) startEar();
+        showEar();
+    }
+
+    private void startEar() {
+        if (ear != null) return;
+        ear = new SneezeEar(getAssets(), new SneezeEar.Callback() {
+            public void onSneeze() {
+                main.post(new Runnable() { public void run() {
+                    if (ear != null) web.evaluateJavascript("window.onSneeze && onSneeze()", null);
+                } });
+            }
+            public void onError(final String why) {
+                main.post(new Runnable() { public void run() {
+                    ear = null;
+                    Toast.makeText(MainActivity.this, "Sneeze listening stopped: " + why, Toast.LENGTH_LONG).show();
+                    showEar();
+                } });
+            }
+        });
+        ear.start();
+    }
+
+    private void stopEar() {
+        if (ear != null) ear.stopListening();
+        ear = null;
+    }
+
+    private void showEar() {
+        web.evaluateJavascript("window.showEar && showEar(" + (ear != null) + ")", null);
+    }
+
     // ------------------------------------------------------------------ songs in YouTube Music
 
     private static final String YTM = "com.google.android.apps.youtube.music";
@@ -561,6 +619,14 @@ public class MainActivity extends Activity {
                 }
             });
         }
+
+        @JavascriptInterface
+        public void setSneezeEar(final boolean on) {
+            main.post(new Runnable() { public void run() { setEar(on); } });
+        }
+
+        @JavascriptInterface
+        public boolean sneezeEar() { return ear != null; }
 
         @JavascriptInterface
         public void playMusic(final String id) {

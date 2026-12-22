@@ -9,6 +9,7 @@ android {
     defaultConfig {
         applicationId "lt.vaidotas.deskpad"
         minSdk 21
+        ndk { abiFilters "armeabi-v7a", "arm64-v8a" }
         // Low target keeps Bluetooth permissions simple on the Android 9 phone (no runtime prompts).
         targetSdk 28
         versionCode((System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger())
@@ -36,8 +37,14 @@ android {
         targetCompatibility JavaVersion.VERSION_1_8
     }
 
+    androidResources { noCompress "tflite" }
+
     lint {
         abortOnError false
         checkReleaseBuilds false
     }
+}
+
+dependencies {
+    implementation "org.tensorflow:tensorflow-lite:2.14.0"  // runs the sneeze model
 }

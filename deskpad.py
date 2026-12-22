@@ -127,6 +127,7 @@ BUTTONS = [
     ("xmas",       "Christmas",    "tree",  "Fun",      lambda: None),  # songs play in YouTube Music on the phone
     ("bless_lt",   "Į sveikatą!",  "sneeze", "Fun",     lambda: None),  # spoken by the phone
     ("bless_en",   "Bless you!",   "sneeze", "Fun",     lambda: None),
+    ("ear",        "Auto sveikatą", "ear", "Fun",      lambda: None),  # phone listens for sneezes
     ("shot",       "Capture",      "shot", "System", screenshot),
 ]
 
@@ -163,6 +164,7 @@ HOLD_BUTTONS = set()
 
 # Line icons (24×24, stroke). Add your own SVG paths here.
 LINE_ICONS = {
+ "ear": "<path d=\"M7 9a5.5 5.5 0 0 1 11 0c0 4.5-4 4.8-4 8.5a3.2 3.2 0 0 1-6.2 1.1\"/><path d=\"M10 9.5a2.5 2.5 0 0 1 5 0c0 2-2 2.2-2 3.8\"/>",
  "sneeze": "<circle cx=\"10\" cy=\"11\" r=\"8\"/><path d=\"M5.8 8.6l2.6 1.2-2.6 1.2M14.2 8.6l-2.6 1.2 2.6 1.2M8.5 15h3M17.5 17.5l3 1M16 19.5l2 2.2M19 14.5h2.5\"/>",
  "tree": "<path d=\"M12 2.5l5 6h-2.5l4 5H15l4.5 5h-15L9 13.5H5.5l4-5H7z\"/><path d=\"M12 18.5V22\"/>",
  "bulb": "<path d=\"M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z\"/>",
@@ -1055,6 +1057,8 @@ button.love.sent .sub{color:#ffb3c7}
 .sb-grid button:nth-child(2){color:#9be7b0;border-color:rgba(124,242,154,.35)}
 .sb-grid button:nth-child(3){color:#b9c4ff;border-color:rgba(140,155,255,.35)}
 button.bless{color:#b9c4ff}
+button.ear .sub{font:500 10px var(--mono);color:rgba(255,255,255,.55);letter-spacing:.04em}
+button.ear.live .sub{color:var(--acc)}
 .sb-head .ctl{display:flex;gap:8px}
 .sb.xm .sb-grid button:nth-child(n+2){color:var(--fg);border-color:rgba(255,255,255,.14)}
 .sb.xm .sb-grid button.playing{background:rgba(124,242,154,.18);border-color:rgba(124,242,154,.5)}
@@ -1283,6 +1287,9 @@ const XMAS = [
   ["N-PyWfVkjZc", "Merry Christmas Everyone", "Shakin' Stevens"], ["QJ5DOWPGxwg", "Beginning to Look a Lot Like Christmas", "Michael Bublé"],
   ["nlR0MkrRklg", "Santa Tell Me", "Ariana Grande"], ["94Ye-3C1FC8", "Wonderful Christmastime", "Paul McCartney"],
   ["yZGbRrLrb0g", "Happy Xmas (War Is Over)", "John Lennon"], ["XsCbFpn7fDo", "Do They Know It's Christmas?", "Band Aid"],
+  ["z1rYmzQ8C9Q", "Christmas Lights", "Coldplay"], ["cglLJJ0Czo8", "Don't Shoot Me Santa", "The Killers"],
+  ["w-nse84xIpE", "A Great Big Sled", "The Killers"], ["UymN_kjYeFk", "Boots", "The Killers"],
+  ["938GYJjxBeU", "Christmas in L.A.", "The Killers"],
 ];
 const xm = document.createElement("div");
 xm.className = "sb xm";
@@ -1418,6 +1425,15 @@ function applyMusic(m, artData) {
 }
 setInterval(drawMusic, 500);
 
+// ---- automatic "Į sveikatą!": the phone app calls these
+window.showEar = on => {
+  const el = document.getElementById("b_ear"); if (!el) return;
+  el.classList.toggle("live", on); el.querySelector(".sub").textContent = on ? "listening" : "off";
+};
+window.onSneeze = () => {
+  try { SB.playRandom(4, "bless_lt", ["Į sveikatą!", "lt-LT"]); } catch (e) {}
+  const el = document.getElementById("b_bless_lt"); if (el) flash(el, "ok");
+};
 pad.style.setProperty("--groups", groups.length + 2);
 for (const g of groups) {
   const box = document.createElement("section");
@@ -1436,6 +1452,17 @@ for (const g of groups) {
     const el = document.createElement("button");
     el.id = "b_" + b.id;
     el.innerHTML = svg(b.icon) + `<span class="l">${b.label}</span>`;
+    if (b.id === "ear") {
+      el.classList.add("ear");
+      el.insertAdjacentHTML("beforeend", '<span class="sub">off</span>');
+      el.addEventListener("click", () => {
+        const app = window.DeskPad;
+        if (!app || !app.setSneezeEar) { el.querySelector(".sub").textContent = app ? "update phone app" : "phone app only"; return; }
+        app.setSneezeEar(!app.sneezeEar());
+      });
+      grid.appendChild(el);
+      continue;
+    }
     if (b.id === "bless_lt" || b.id === "bless_en") {
       el.classList.add("bless");
       const say = b.id === "bless_lt" ? ["Į sveikatą!", "lt-LT"] : ["Bless you!", "en-GB"];
@@ -1518,6 +1545,7 @@ function apply(s) {
   }
 }
 window.onDeskpadStatus = apply;
+if (window.DeskPad && window.DeskPad.sneezeEar) showEar(window.DeskPad.sneezeEar());
 
 async function poll() {
   if (BRIDGE) return;
