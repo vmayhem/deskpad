@@ -124,6 +124,7 @@ BUTTONS = [
     ("love",       "Jurgita",      "heart", "Personal", lambda: send_love()),
     ("fact",       "Fun fact",     "bulb",  "Personal", lambda: send_fact()),
     ("soundboard", "Soundboard",   "music", "Fun",      lambda: None),  # opens on the phone, plays there
+    ("xmas",       "Christmas",    "tree",  "Fun",      lambda: None),  # songs play in YouTube Music on the phone
     ("shot",       "Capture",      "shot", "System", screenshot),
 ]
 
@@ -160,6 +161,7 @@ HOLD_BUTTONS = set()
 
 # Line icons (24×24, stroke). Add your own SVG paths here.
 LINE_ICONS = {
+ "tree": "<path d=\"M12 2.5l5 6h-2.5l4 5H15l4.5 5h-15L9 13.5H5.5l4-5H7z\"/><path d=\"M12 18.5V22\"/>",
  "bulb": "<path d=\"M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z\"/>",
  "heart": "<path d=\"M12 20.5S3 15 3 9.2C3 6.3 5.2 4 8 4c1.7 0 3.1.9 4 2.2C12.9 4.9 14.3 4 16 4c2.8 0 5 2.3 5 5.2C21 15 12 20.5 12 20.5z\"/>",
  "playf": "<path d=\"M7 4.5v15l12-7.5z\" fill=\"currentColor\"/>",
@@ -1050,6 +1052,13 @@ button.love.sent .sub{color:#ffb3c7}
 .sb-grid button:nth-child(2){color:#9be7b0;border-color:rgba(124,242,154,.35)}
 .sb-grid button:nth-child(3){color:#b9c4ff;border-color:rgba(140,155,255,.35)}
 .sb-grid button:nth-child(4),.sb-grid button:nth-child(5){color:#ffc6d9;border-color:rgba(255,150,190,.35)}
+.sb-head .ctl{display:flex;gap:8px}
+.sb.xm .sb-grid button:nth-child(n+2){color:var(--fg);border-color:rgba(255,255,255,.14)}
+.sb.xm .sb-grid button.playing{background:rgba(124,242,154,.18);border-color:rgba(124,242,154,.5)}
+.sb.xm .sb-grid .t{font-weight:600;line-height:1.2;padding:0 6px}
+.sb.xm .sb-grid .a{font:500 10px var(--mono);color:rgba(255,255,255,.6);padding:0 6px}
+#xm_msg{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-right:10px}
+button.xmas{color:#9be7b0}
 /* Landscape (phone on its side): 3 × 3 tiles; music sits in the top-left cell, buttons fill the rest */
 @media (orientation: landscape){
   #pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto repeat(3,minmax(0,1fr));
@@ -1264,6 +1273,40 @@ sb.querySelectorAll("[data-i]").forEach(el => el.addEventListener("click", () =>
 }));
 document.getElementById("sb_close").addEventListener("click", () => sb.classList.remove("open"));
 
+// ---- Christmas songs: played by the YouTube Music app on this phone
+const XMAS = [
+  ["yXQViqx6GMY", "All I Want for Christmas Is You", "Mariah Carey"], ["E8gmARGvPlI", "Last Christmas", "Wham!"],
+  ["1qYz7rfgLWE", "Rockin' Around the Christmas Tree", "Brenda Lee"], ["ZnDmmiiFSUU", "Jingle Bell Rock", "Bobby Helms"],
+  ["N8NcQzMQN_U", "Feliz Navidad", "José Feliciano"], ["Rnil5LyK_B0", "Let It Snow!", "Dean Martin"],
+  ["AN_R4pR1hck", "Most Wonderful Time of the Year", "Andy Williams"], ["uSjq7x67kzM", "Driving Home for Christmas", "Chris Rea"],
+  ["N-PyWfVkjZc", "Merry Christmas Everyone", "Shakin' Stevens"], ["QJ5DOWPGxwg", "Beginning to Look a Lot Like Christmas", "Michael Bublé"],
+  ["nlR0MkrRklg", "Santa Tell Me", "Ariana Grande"], ["94Ye-3C1FC8", "Wonderful Christmastime", "Paul McCartney"],
+  ["yZGbRrLrb0g", "Happy Xmas (War Is Over)", "John Lennon"], ["XsCbFpn7fDo", "Do They Know It's Christmas?", "Band Aid"],
+];
+const xm = document.createElement("div");
+xm.className = "sb xm";
+xm.innerHTML = `<div class="sb-head"><span id="xm_msg">// christmas · plays on this phone</span><span class="ctl">
+  <button id="xm_pause" aria-label="Play or pause">⏯ play/pause</button><button id="xm_close" aria-label="Close Christmas songs">✕ close</button></span></div>
+  <div class="sb-grid"><button data-x="-1"><span class="em">🎲</span><span>Random</span></button>${XMAS.map(([id, t, a], i) =>
+    `<button data-x="${i}"><span class="t">${t}</span><span class="a">${a}</span></button>`).join("")}</div>`;
+document.body.appendChild(xm);
+let xmBag = [], xmLast = -1;
+function xmPlay(i) {
+  if (i < 0) {  // random: every song once before any repeats
+    if (!xmBag.length) xmBag = XMAS.map((_, k) => k).filter(k => k !== xmLast).sort(() => Math.random() - 0.5);
+    i = xmBag.pop();
+  }
+  xmLast = i;
+  const [id, title] = XMAS[i], app = window.DeskPad, msg = document.getElementById("xm_msg");
+  if (app && !app.playMusic) { msg.textContent = "// update the phone app first"; return; }
+  xm.querySelectorAll("[data-x]").forEach(el => el.classList.toggle("playing", +el.dataset.x === i));
+  msg.textContent = "// " + title.toLowerCase();
+  if (app) app.playMusic(id); else location.href = "https://music.youtube.com/watch?v=" + id;
+}
+xm.querySelectorAll("[data-x]").forEach(el => el.addEventListener("click", () => xmPlay(+el.dataset.x)));
+document.getElementById("xm_pause").addEventListener("click", () => { if (window.DeskPad && window.DeskPad.musicPause) window.DeskPad.musicPause(); });
+document.getElementById("xm_close").addEventListener("click", () => xm.classList.remove("open"));
+
 // ---- volume bar (thin strip along the top)
 const vbar = document.createElement("section");
 vbar.className = "vbar";
@@ -1387,6 +1430,12 @@ for (const g of groups) {
     const el = document.createElement("button");
     el.id = "b_" + b.id;
     el.innerHTML = svg(b.icon) + `<span class="l">${b.label}</span>`;
+    if (b.id === "xmas") {
+      el.classList.add("xmas");
+      el.addEventListener("click", () => xm.classList.add("open"));
+      grid.appendChild(el);
+      continue;
+    }
     if (b.id === "soundboard") {
       el.addEventListener("click", () => { sb.classList.add("open"); SB.preload(SOUNDS.map(x => x[0]).filter(f => !["surprise", "animals", "awkward", "bless_en", "bless_lt"].includes(f))); });
       grid.appendChild(el);

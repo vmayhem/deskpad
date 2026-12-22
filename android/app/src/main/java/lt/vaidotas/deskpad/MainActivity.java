@@ -16,7 +16,10 @@ import android.bluetooth.le.AdvertiseData;
 import android.bluetooth.le.AdvertiseSettings;
 import android.bluetooth.le.BluetoothLeAdvertiser;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.media.AudioManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -24,6 +27,7 @@ import android.os.Looper;
 import android.os.ParcelUuid;
 import android.util.Base64;
 import android.view.HapticFeedbackConstants;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -31,6 +35,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Toast;
 
 import org.json.JSONObject;
 
@@ -415,6 +420,67 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ------------------------------------------------------------------ songs in YouTube Music
+
+    private static final String YTM = "com.google.android.apps.youtube.music";
+    private int playSeq = 0;               // cancels pending checks when something newer happens
+    private boolean stayInMusicApp = false; // set if music stops in the background (no Premium)
+
+    private AudioManager audio() { return (AudioManager) getSystemService(Context.AUDIO_SERVICE); }
+
+    private void mediaKey(int code) {
+        audio().dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
+        audio().dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
+    }
+
+    private void playSong(String id) {
+        final int seq = ++playSeq;
+        Intent song = new Intent(Intent.ACTION_VIEW, Uri.parse("https://music.youtube.com/watch?v=" + id));
+        song.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        song.setPackage(YTM);
+        try {
+            startActivity(song);
+        } catch (Exception e) {
+            Toast.makeText(this, "Install the YouTube Music app on this phone first", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (!stayInMusicApp) main.postDelayed(new Runnable() {
+            public void run() { returnWhenPlaying(seq, 0, 0); }
+        }, 5000);
+    }
+
+    /** Come back to DeskPad after the song has been audible for ~2 s; give up after ~25 s. */
+    private void returnWhenPlaying(final int seq, final int heard, final int tries) {
+        if (seq != playSeq || tries > 40) return;
+        final int h = audio().isMusicActive() ? heard + 1 : 0;
+        if (h >= 4) {
+            Intent back = new Intent(this, MainActivity.class);
+            back.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+            startActivity(back);
+            main.postDelayed(new Runnable() { public void run() { checkStillPlaying(seq, 0); } }, 1500);
+            return;
+        }
+        main.postDelayed(new Runnable() {
+            public void run() { returnWhenPlaying(seq, h, tries + 1); }
+        }, 500);
+    }
+
+    /** Silent for ~4 s after returning: background play isn't available, so stay in YouTube Music. */
+    private void checkStillPlaying(final int seq, final int silent) {
+        if (seq != playSeq || audio().isMusicActive()) return;
+        if (silent < 8) {
+            main.postDelayed(new Runnable() { public void run() { checkStillPlaying(seq, silent + 1); } }, 500);
+            return;
+        }
+        stayInMusicApp = true;
+        Intent app = getPackageManager().getLaunchIntentForPackage(YTM);
+        if (app == null) return;
+        startActivity(app);
+        main.postDelayed(new Runnable() {
+            public void run() { if (seq == playSeq) mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY); }
+        }, 1500);
+    }
+
     /** Called from the page's JavaScript as window.DeskPad.press(id). */
     public class Bridge {
         @JavascriptInterface
@@ -425,6 +491,19 @@ public class MainActivity extends Activity {
                             HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                     sendPress(id);
                 }
+            });
+        }
+
+        @JavascriptInterface
+        public void playMusic(final String id) {
+            if (id == null || !id.matches("[A-Za-z0-9_-]{11}")) return;
+            main.post(new Runnable() { public void run() { playSong(id); } });
+        }
+
+        @JavascriptInterface
+        public void musicPause() {
+            main.post(new Runnable() {
+                public void run() { playSeq++; mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE); }
             });
         }
 
