@@ -1,0 +1,16 @@
+name: Sneeze detector test
+on:
+  workflow_dispatch:
+  push:
+    paths: ["tools/sneeze_test.py", ".github/workflows/sneeze-test.yml"]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install --quiet ai-edge-litert numpy scipy soundfile
+          curl -fsSL -o yamnet.tflite https://storage.googleapis.com/mediapipe-models/audio_classifier/yamnet/float32/latest/yamnet.tflite
+          sha256sum yamnet.tflite
+          git clone -q --depth 1 https://github.com/karolpiczak/ESC-50 /tmp/esc
+          python3 tools/sneeze_test.py yamnet.tflite /tmp/esc
