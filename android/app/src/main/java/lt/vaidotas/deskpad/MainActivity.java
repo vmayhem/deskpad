@@ -15,16 +15,23 @@ import android.bluetooth.le.AdvertiseCallback;
 import android.bluetooth.le.AdvertiseData;
 import android.bluetooth.le.AdvertiseSettings;
 import android.bluetooth.le.BluetoothLeAdvertiser;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.media.AudioManager;
+import android.media.MediaMetadata;
+import android.media.session.MediaController;
+import android.media.session.MediaSessionManager;
+import android.media.session.PlaybackState;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelUuid;
+import android.os.SystemClock;
+import android.provider.Settings;
 import android.util.Base64;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
@@ -433,7 +440,65 @@ public class MainActivity extends Activity {
         audio().dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
     }
 
-    private void playSong(String id) {
+    private int checkSeq = 0;              // cancels only the "still playing?" check (e.g. on pause)
+
+    private boolean canFollow() {
+        String on = Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
+        return on != null && on.contains(getPackageName() + "/");
+    }
+
+    private MediaController ytm() {
+        try {
+            MediaSessionManager m = (MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
+            for (MediaController c : m.getActiveSessions(new ComponentName(this, MediaListener.class)))
+                if (YTM.equals(c.getPackageName())) return c;
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    private void bringBack(final int seq) {
+        Intent back = new Intent(this, MainActivity.class);
+        back.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+        startActivity(back);
+        final int check = ++checkSeq;
+        main.postDelayed(new Runnable() { public void run() { checkStillPlaying(seq, check, 0); } }, 1500);
+    }
+
+    /** Watch the song; when it ends, ask the page for the next one from the Christmas list. */
+    private void follow(final int seq, final SongWatch watch, final boolean started, final int tries) {
+        if (seq != playSeq) return;
+        MediaController c = ytm();
+        MediaMetadata m = c == null ? null : c.getMetadata();
+        PlaybackState st = c == null ? null : c.getPlaybackState();
+        boolean now = started;
+        if (m != null && st != null) {
+            boolean playing = st.getState() == PlaybackState.STATE_PLAYING;
+            long pos = st.getPosition();
+            if (playing) pos += (long) ((SystemClock.elapsedRealtime() - st.getLastPositionUpdateTime()) * st.getPlaybackSpeed());
+            int r = watch.update(m.getString(MediaMetadata.METADATA_KEY_TITLE), m.getString(MediaMetadata.METADATA_KEY_ARTIST),
+                    pos, m.getLong(MediaMetadata.METADATA_KEY_DURATION), playing);
+            if (r == SongWatch.LEFT) return; // something else was picked by hand: leave it alone
+            if (r == SongWatch.ENDED) {
+                checkSeq++;
+                c.getTransportControls().pause(); // silence YouTube Music's own next pick
+                web.evaluateJavascript("window.xmNext && xmNext()", null);
+                return;
+            }
+            if (r == SongWatch.STARTED) {
+                now = true;
+                if (!stayInMusicApp) main.postDelayed(new Runnable() {
+                    public void run() { if (seq == playSeq) bringBack(seq); }
+                }, 1000);
+            }
+        }
+        if (!now && tries > 60) { if (!stayInMusicApp) bringBack(seq); return; }
+        final boolean s = now;
+        main.postDelayed(new Runnable() {
+            public void run() { follow(seq, watch, s, tries + 1); }
+        }, now ? 1000 : 500);
+    }
+
+    private void playSong(String id, final String title) {
         final int seq = ++playSeq;
         Intent song = new Intent(Intent.ACTION_VIEW, Uri.parse("https://music.youtube.com/watch?v=" + id));
         song.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -442,6 +507,12 @@ public class MainActivity extends Activity {
             startActivity(song);
         } catch (Exception e) {
             Toast.makeText(this, "Install the YouTube Music app on this phone first", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (title != null && canFollow()) {
+            main.postDelayed(new Runnable() {
+                public void run() { follow(seq, new SongWatch(title), false, 0); }
+            }, 1000);
             return;
         }
         if (!stayInMusicApp) main.postDelayed(new Runnable() {
@@ -454,10 +525,7 @@ public class MainActivity extends Activity {
         if (seq != playSeq || tries > 40) return;
         final int h = audio().isMusicActive() ? heard + 1 : 0;
         if (h >= 4) {
-            Intent back = new Intent(this, MainActivity.class);
-            back.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-            startActivity(back);
-            main.postDelayed(new Runnable() { public void run() { checkStillPlaying(seq, 0); } }, 1500);
+            bringBack(seq);
             return;
         }
         main.postDelayed(new Runnable() {
@@ -466,10 +534,10 @@ public class MainActivity extends Activity {
     }
 
     /** Silent for ~4 s after returning: background play isn't available, so stay in YouTube Music. */
-    private void checkStillPlaying(final int seq, final int silent) {
-        if (seq != playSeq || audio().isMusicActive()) return;
+    private void checkStillPlaying(final int seq, final int check, final int silent) {
+        if (seq != playSeq || check != checkSeq || audio().isMusicActive()) return;
         if (silent < 8) {
-            main.postDelayed(new Runnable() { public void run() { checkStillPlaying(seq, silent + 1); } }, 500);
+            main.postDelayed(new Runnable() { public void run() { checkStillPlaying(seq, check, silent + 1); } }, 500);
             return;
         }
         stayInMusicApp = true;
@@ -497,13 +565,22 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void playMusic(final String id) {
             if (id == null || !id.matches("[A-Za-z0-9_-]{11}")) return;
-            main.post(new Runnable() { public void run() { playSong(id); } });
+            main.post(new Runnable() { public void run() { playSong(id, null); } });
         }
+
+        @JavascriptInterface
+        public void playMusic(final String id, final String title) {
+            if (id == null || !id.matches("[A-Za-z0-9_-]{11}")) return;
+            main.post(new Runnable() { public void run() { playSong(id, title); } });
+        }
+
+        @JavascriptInterface
+        public boolean canFollowSongs() { return canFollow(); }
 
         @JavascriptInterface
         public void musicPause() {
             main.post(new Runnable() {
-                public void run() { playSeq++; mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE); }
+                public void run() { checkSeq++; mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE); }
             });
         }
 

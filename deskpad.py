@@ -1297,13 +1297,18 @@ function xmPlay(i) {
     if (!xmBag.length) xmBag = XMAS.map((_, k) => k).filter(k => k !== xmLast).sort(() => Math.random() - 0.5);
     i = xmBag.pop();
   }
-  xmLast = i;
+  xmLast = i; xmBag = xmBag.filter(k => k !== i);
   const [id, title] = XMAS[i], app = window.DeskPad, msg = document.getElementById("xm_msg");
   if (app && !app.playMusic) { msg.textContent = "// update the phone app first"; return; }
   xm.querySelectorAll("[data-x]").forEach(el => el.classList.toggle("playing", +el.dataset.x === i));
   msg.textContent = "// " + title.toLowerCase();
-  if (app) app.playMusic(id); else location.href = "https://music.youtube.com/watch?v=" + id;
+  if (app && app.canFollowSongs) {
+    if (!app.canFollowSongs()) msg.textContent = "// needs notification access to play on";
+    app.playMusic(id, title);
+  } else if (app) app.playMusic(id);
+  else location.href = "https://music.youtube.com/watch?v=" + id;
 }
+window.xmNext = () => xmPlay(-1);  // called by the phone app when a song ends
 xm.querySelectorAll("[data-x]").forEach(el => el.addEventListener("click", () => xmPlay(+el.dataset.x)));
 document.getElementById("xm_pause").addEventListener("click", () => { if (window.DeskPad && window.DeskPad.musicPause) window.DeskPad.musicPause(); });
 document.getElementById("xm_close").addEventListener("click", () => xm.classList.remove("open"));
