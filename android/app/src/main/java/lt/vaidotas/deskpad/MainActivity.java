@@ -146,6 +146,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        main.removeCallbacks(refreshAdvertising);
         stopEar();
         try {
             if (advertiser != null && advertising) advertiser.stopAdvertising(advertiseCallback);
@@ -229,7 +230,16 @@ public class MainActivity extends Activity {
         service.addCharacteristic(commandChar);
         service.addCharacteristic(inboxChar);
         server.addService(service); // advertising starts in onServiceAdded
+        main.postDelayed(refreshAdvertising, 60000);
     }
+
+    /** While no Mac is connected, renew the advertisement every minute in case Android dropped it. */
+    private final Runnable refreshAdvertising = new Runnable() {
+        public void run() {
+            if (subscribedCount() == 0 && adapter != null && adapter.isEnabled()) startAdvertising();
+            main.postDelayed(this, 60000);
+        }
+    };
 
     private void startAdvertising() {
         if (advertiser == null) return;

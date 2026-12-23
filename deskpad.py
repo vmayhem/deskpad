@@ -1736,6 +1736,35 @@ def run_action(name):
         return False
 
 
+BT = {"beat": time.time(), "seen": time.time()}  # last sign of life / last time the phone was connected
+
+
+def bluetooth_watchdog(tick=5, stuck=75, asleep=45, unseen=300):
+    """Restart DeskPad when Bluetooth can no longer be trusted: after the Mac slept, when a Bluetooth
+    call hangs, or when the phone hasn't been found for a while (5 min, then 10, 20 … up to 60)."""
+    tries = int(os.environ.get("DESKPAD_BT_TRIES", "0"))
+    unseen = min(unseen * 2 ** tries, 3600)
+    last = time.time()
+    while True:
+        time.sleep(tick)
+        now = time.time()
+        why = None
+        if now - last > tick + asleep:
+            why, tries = "the Mac was asleep", -1
+        elif now - BT["beat"] > stuck:
+            why = "Bluetooth stopped responding"
+        elif now - BT["seen"] > unseen:
+            why = "phone not found for a while"
+        if BT.get("connected_once"):
+            tries = -1 if why != "phone not found for a while" else 0
+        last = now
+        if why:
+            print(f"{time.strftime('%H:%M:%S')}  ↻ {why}: restarting to reconnect…", flush=True)
+            os.environ["DESKPAD_BT_TRIES"] = str(min(tries + 1, 5))
+            path = os.path.abspath(__file__)
+            os.execv(sys.executable, [sys.executable, path] + sys.argv[1:])
+
+
 async def ble_main():
     import asyncio
     import base64
@@ -1753,6 +1782,7 @@ async def ble_main():
     loop = asyncio.get_running_loop()
     said_looking = False
     while True:
+        BT["beat"] = time.time()
         if not said_looking:
             print("  Bluetooth: looking for the phone…")
             said_looking = True
@@ -1778,11 +1808,13 @@ async def ble_main():
                     if name:
                         loop.run_in_executor(None, run_action, name)
 
-                await client.start_notify(BLE_COMMAND, on_press)
+                await asyncio.wait_for(client.start_notify(BLE_COMMAND, on_press), timeout=15)
                 page = base64.b64encode(zlib.compress(render_page().encode("utf-8"), 9)).decode()
                 await asyncio.wait_for(send(client, {"type": "page", "z": page}), timeout=30)
                 art_sent = None
                 while not disconnected.is_set() and client.is_connected:
+                    BT["beat"] = BT["seen"] = time.time()
+                    BT["connected_once"] = True
                     t0 = time.time()
                     st = await loop.run_in_executor(None, status)
                     if time.time() - t0 > 6:
@@ -2008,6 +2040,7 @@ def main():
             while True:
                 time.sleep(3600)
         import asyncio
+        threading.Thread(target=bluetooth_watchdog, daemon=True).start()
         asyncio.run(ble_main())
     except KeyboardInterrupt:
         print("\nStopped.")
