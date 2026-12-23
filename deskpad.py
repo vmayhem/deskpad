@@ -2013,7 +2013,49 @@ def main():
         print("\nStopped.")
 
 
+def autostart(on=True):
+    """python3 deskpad.py --autostart (or --no-autostart): open DeskPad in Terminal at every login.
+    It runs inside Terminal on purpose: Terminal already has the Bluetooth, Accessibility and
+    Screen Recording permissions. If DeskPad crashes, it is started again."""
+    import plistlib
+    here = os.path.dirname(os.path.abspath(__file__))
+    starter = os.path.expanduser("~/.deskpad-start.command")
+    agent = os.path.expanduser("~/Library/LaunchAgents/lt.vaidotas.deskpad.plist")
+    if not on:
+        for f in (agent, starter):
+            if os.path.exists(f):
+                os.remove(f)
+        print("  DeskPad will no longer start at login.")
+        return
+    import shlex
+    with open(starter, "w") as f:
+        f.write("#!/bin/zsh -l\n"
+                f"cd {shlex.quote(here)} || exit 1\n"
+                "until python3 deskpad.py; do echo '  DeskPad stopped unexpectedly, restarting in 5 s...'; sleep 5; done\n")
+    os.chmod(starter, 0o755)
+    os.makedirs(os.path.dirname(agent), exist_ok=True)
+    with open(agent, "wb") as f:
+        plistlib.dump({"Label": "lt.vaidotas.deskpad", "RunAtLoad": True,
+                       "ProgramArguments": ["/usr/bin/open", "-a", "Terminal", starter]}, f)
+    print("  DeskPad will now start by itself every time you log in.")
+
+
+def already_running():
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as c:
+        c.settimeout(1)
+        return c.connect_ex(("127.0.0.1", PORT)) == 0
+
+
 if __name__ == "__main__":
+    if "--no-autostart" in sys.argv:
+        autostart(False)
+        sys.exit()
+    if "--autostart" in sys.argv:
+        autostart()
+        sys.argv.remove("--autostart")
+    if "--music-test" not in sys.argv and already_running():
+        print("  DeskPad is already running in another Terminal window.")
+        sys.exit()
     if "--music-test" in sys.argv:
         music_test()
     else:
